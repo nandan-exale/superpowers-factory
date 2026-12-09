@@ -3,6 +3,28 @@
 All notable changes to superpowers-factory. Newest first. `scripts/release`
 adds each new section.
 
+## [0.9.0] - 2026-12-09
+
+### Added
+
+- let an issue author pre-approve policy items (#88)
+
+### Fixed
+
+- record a resumed claude session's cost as the rise since its last run (#84)
+- resume jobs that become runnable during a run, and cap running jobs at concurrency (#85)
+- send an approve-time merge conflict back to build instead of escalating (#86)
+- let the code reviewer block later rounds only on regressions and serious bugs (#87)
+- sync main after a human merges an escalated PR, and optionally hold new jobs (#89)
+- link a rescoped job's PR as part of the issue, naming what was left out (#90)
+- show a job's cost since its allowance, and apply a raised max_rounds in flight (#91)
+
+### Changed
+
+- Merge pull request #73 from nandan-exale/release/0.8.0
+- chore: update software factory
+- Merge pull request #74 from nandan-exale/chore/update-software-factory-0.8.0
+
 ## [0.8.0] - 2026-11-16
 
 ### Added
