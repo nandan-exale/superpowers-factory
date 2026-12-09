@@ -19,7 +19,15 @@ def text(name):
 class ReviewerRoundsWordingTest(unittest.TestCase):
     def test_every_reviewer_raises_blocking_findings_now(self):
         for name in REVIEWERS:
+            if name == "reviewer-code":
+                continue
             self.assertIn("Raise every blocking finding in this round", text(name), name)
+
+    def test_code_review_blocks_on_everything_in_round_one_only(self):
+        t = text("reviewer-code")
+        self.assertIn("Round 1: raise every blocking finding in this round", t)
+        self.assertIn("Round 2 on: CHANGES only for a previous finding that wasn't fixed", t)
+        self.assertIn("Any other new finding goes under Notes", t)
 
     def test_security_looks_for_every_route_and_a_fix_for_the_kind(self):
         t = text("reviewer-security")
