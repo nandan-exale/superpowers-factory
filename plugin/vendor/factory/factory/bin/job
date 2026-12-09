@@ -1297,6 +1297,23 @@ def cost_usd(job):
     return cost_for_folder(job_dir(job["id"]))
 
 
+def session_delta(folder, data):
+    """A run's own cost. claude reports a resumed session's running total, so the run cost what the total
+    rose by since the session's last run here; the running totals are kept for the next run to subtract."""
+    sid = data.get("session_id")
+    if not data.get("cost_cumulative") or not sid:
+        return data
+    earlier = [run for run in (json.loads(p.read_text()) for p in run_files(folder))
+               if run.get("session_id") == sid and "session_total_usd" in run]
+    base = earlier[-1] if earlier else {}
+    total = float(data.get("cost_usd") or 0.0)
+    by_total = data.get("cost_by_model") or {}
+    prior = base.get("session_total_by_model") or {}
+    return {**data, "cost_usd": round(max(0.0, total - base.get("session_total_usd", 0.0)), 6),
+            "cost_by_model": {m: round(max(0.0, usd - prior.get(m, 0.0)), 6) for m, usd in by_total.items()},
+            "session_total_usd": total, "session_total_by_model": by_total}
+
+
 def record_run(folder, role, text):
     try:
         data = json.loads(text)
@@ -1309,7 +1326,7 @@ def record_run(folder, role, text):
     seq = len(list(d.glob(RUN_FILE))) + 1
     path = d / f"{seq:03d}-{role}.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({**data, "seq": seq, "role": role}, indent=2) + "\n")
+    tmp.write_text(json.dumps({**session_delta(folder, data), "seq": seq, "role": role}, indent=2) + "\n")
     tmp.replace(path)
     return path
 
