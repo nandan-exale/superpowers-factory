@@ -1434,6 +1434,8 @@ def check_reviews_done(job):
 
 def next_round(job):
     job["round"] += 1
+    # A raised max_rounds reaches a job already in flight at its next round, not only after feedback.
+    job["round_limit"] = max(job["round_limit"], job.get("round_base", 0) + CONFIG["max_rounds"])
     round_dir(job).mkdir(exist_ok=True)
     job["gate"] = None
     job["reviews"] = {}
@@ -1849,6 +1851,7 @@ def advance(job, stage):
                 or (feedback and feedback[-1].stat().st_mtime > (d / "decision.md").stat().st_mtime),
                 "use `job feedback` or `job pr-feedback` to send a job back to the builder")
         job["round_limit"] = job["round"] + CONFIG["max_rounds"]
+        job["round_base"] = job["round"]
         job["budget_base_usd"] = job["cost_usd"]
         job["budget_base_runs"] = run_count(d)
         job["budget_base_time"] = now()
@@ -2386,10 +2389,12 @@ def elapsed(job):
 
 
 def cost_cell(job):
+    """Spent since the job's last allowance against the per-job budget, the way budget_problem measures it."""
     if not job.get("cost_known", True):
         return f"n/a ({job.get('runs', 0)} runs)"
     limit = budgets()["job_usd"]
-    return f"${job['cost_usd']:.2f}/${limit:.2f}" if limit is not None else f"${job['cost_usd']:.2f}"
+    spent = allowance_used(job)[0]
+    return f"${spent:.2f}/${limit:.2f}" if limit is not None else f"${spent:.2f}"
 
 
 def cmd_summary(args):
