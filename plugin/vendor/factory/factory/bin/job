@@ -1497,6 +1497,15 @@ def closes_issue(text, issue):
     return bool(re.search(rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s*(?:{'|'.join(forms)})", text, re.I))
 
 
+def left_out(job):
+    """What intake's rescope left out: its `**Out of scope:**` text, when intake rescoped the issue."""
+    path = job_dir(job["id"]) / "intake.md"
+    if not (job.get("intake") or {}).get("rescoped") or not path.exists():
+        return ""
+    m = re.search(r"\*\*Out of scope:\*\*\s*(.*?)(?=\n\*\*|\n## |\Z)", path.read_text(), re.S)
+    return " ".join(m.group(1).split()) if m else ""
+
+
 def evidence_md(job, full=False, closes=True):
     """The PR body block: why the factory thinks this job is done, or why it stopped.
     `full` keeps every character (for evidence.md); otherwise sections and the block are capped.
@@ -1541,7 +1550,10 @@ def evidence_md(job, full=False, closes=True):
         f" · by model: {by_model}",
     ]
     head = f"{EVIDENCE_START}\n## Factory evidence — {job['id']}, round {job['round']}"
-    tail = (f"\nCloses #{job['issue']}" if closes else "") + f"\n{EVIDENCE_END}\n"
+    rest = left_out(job)
+    link = (f"\nPart of #{job['issue']}: left out of this change: {defuse(rest)}" if rest
+            else f"\nCloses #{job['issue']}" if closes else "")
+    tail = link + f"\n{EVIDENCE_END}\n"
     body = "\n".join([head, *sections])
     room = EVIDENCE_BLOCK_LIMIT - len(tail) - len(note) - 2
     if not full and len(body) > room:
