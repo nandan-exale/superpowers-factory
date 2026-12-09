@@ -2036,6 +2036,12 @@ def planned_depends(issue):
         return None
 
 
+def hold_new(new_rows, waiting_on):
+    """New jobs wait while a human decides on an escalated PR: their branch would start from a base that the
+    human's merge may still change (config hold_while_needs_human)."""
+    return [("hold", row[1], "-", "-", f"waiting for a human on #{waiting_on}") for row in new_rows]
+
+
 def fit_slots(rows, limit):
     """Queue rows in order: the first `limit` keep their action; the rest show as hold. A job already in a
     running stage takes a slot whether or not an agent is on it, so feedback that resumes a job can't push
@@ -2050,14 +2056,19 @@ def cmd_queue():
     concurrency slots; the rest show as `hold` until a running job finishes."""
     daily = daily_problem()
     jobs = {j["issue"]: j for j in all_jobs()}
-    # A job is done once its PR is merged on GitHub, which also closes the issue.
+    # A job is done once its PR is merged on GitHub, which also closes the issue. A person may have merged
+    # it, so the main checkout catches up before the next job starts from it.
+    merged_now = False
     for j in list(jobs.values()):
         if j["stage"] not in TERMINAL and j["pr"] and pr_state(j) == "MERGED":
             j = lock_job(j["id"])  # the listing may be stale by now
             if j["stage"] not in TERMINAL:
                 save(advance(sync(j), "merged"))
+                merged_now = True
             jobs[j["issue"]] = j
             unlock_job(j["id"])
+    if merged_now:
+        sync_main()
     issues = gh_json("issue", "list", "--label", LABELS["queue"], "--state", "open",
                      "--limit", "200", "--json", "number,title,body,labels")
     open_numbers = {i["number"] for i in issues}
@@ -2093,6 +2104,10 @@ def cmd_queue():
     for n, j in sorted(jobs.items()):
         if n not in open_numbers and j["stage"] not in TERMINAL | WAITING:
             other_rows.append(("skip", n, j["id"], j["stage"], f"issue is closed or no longer labeled {LABELS['queue']}"))
+    human = [j for j in jobs.values() if j["stage"] == "needs-human"]
+    if CONFIG.get("hold_while_needs_human") and human:
+        other_rows += hold_new(new_rows, human[0]["issue"])
+        new_rows = []
     rows = fit_slots(running_rows + replied_rows + new_rows, CONCURRENCY)
     hold = paused()
     if hold:
