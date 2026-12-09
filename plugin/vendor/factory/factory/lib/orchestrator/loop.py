@@ -39,6 +39,7 @@ class Loop:
         self.started = set()     # issues begun this run: a job that stops isn't restarted in the same run
         self.touched = []
         self.spent = 0.0
+        self.session_totals = {}  # claude session id → its running cost, as of its last run this process
         self.paused = False
         self.limit = None        # until when the runtime's usage limit holds, once an agent hits it
         self.stopping = False
@@ -136,11 +137,20 @@ class Loop:
                 "effort": spawn.effort, "session_id": p.get("session_id"), "started": record["started"],
                 "ended": utc(), "exit": code, "usage": p.get("usage"), "cost_usd": p.get("cost_usd"),
                 "cost_source": p.get("cost_source"), "cost_by_model": p.get("cost_by_model") or {},
-                "log": f"runs/{record['stem']}.log"}
+                "cost_cumulative": bool(p.get("cost_cumulative")), "log": f"runs/{record['stem']}.log"}
         out = self.cli.job("record-run", spawn.job_id, spawn.role, stdin=json.dumps(data))
         if not out.ok:
             self.say(f"{spawn.job_id}: record-run failed: {out.text}")
-        self.spent += data["cost_usd"] or 0.0
+        self.spent += self.run_cost(data)
+
+    def run_cost(self, data):
+        """This run's cost; a resumed claude session reports its running total, so only the rise counts."""
+        cost = data["cost_usd"] or 0.0
+        if not data["cost_cumulative"] or not data["session_id"]:
+            return cost
+        base = self.session_totals.get(data["session_id"], 0.0)
+        self.session_totals[data["session_id"]] = cost
+        return max(0.0, cost - base)
 
     # ---- batches -----------------------------------------------------------------
 

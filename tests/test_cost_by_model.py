@@ -39,6 +39,23 @@ class CostByModelTest(unittest.TestCase):
         other.mkdir(parents=True)
         self.assertEqual(self.job.cost_by_model(other), {})
 
+    def test_resumed_claude_session_costs_only_what_each_run_added(self):
+        # claude's total_cost_usd is the session's running total: 1.00, then 1.05 after a resumed run
+        def record(total, opus):
+            body = {"session_id": "s1", "cost_cumulative": True, "cost_usd": total,
+                    "cost_by_model": {"claude-opus-5-5": opus}}
+            self.job.record_run(self.folder, "builder", json.dumps(body))
+        record(1.00, 1.00)
+        record(1.05, 1.05)
+        self.assertEqual(self.job.cost_for_folder(self.folder), 1.05)
+        self.assertEqual(self.job.cost_by_model(self.folder), {"claude-opus-5-5": 1.05})
+
+    def test_runs_without_a_cumulative_cost_are_recorded_as_they_are(self):
+        body = {"session_id": "s2", "cost_usd": 2.0, "cost_by_model": {"claude-opus-5-5": 2.0}}
+        self.job.record_run(self.folder, "builder", json.dumps(body))
+        self.job.record_run(self.folder, "builder", json.dumps(body))
+        self.assertEqual(self.job.cost_for_folder(self.folder), 4.0)
+
     def test_model_summary_is_largest_first_without_prefix(self):
         self.assertEqual(self.job.model_summary({"claude-sonnet-5-5": 0.6, "claude-opus-5-5": 4.97}),
                          "opus-5-5 $4.97, sonnet-5-5 $0.60")
