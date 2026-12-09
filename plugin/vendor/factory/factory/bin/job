@@ -2006,6 +2006,15 @@ def planned_depends(issue):
         return None
 
 
+def fit_slots(rows, limit):
+    """Queue rows in order: the first `limit` keep their action; the rest show as hold. A job already in a
+    running stage takes a slot whether or not an agent is on it, so feedback that resumes a job can't push
+    past the limit."""
+    kept = rows[:limit]
+    held = [("hold",) + row[1:4] + (f"concurrency {limit} reached",) for row in rows[limit:]]
+    return kept + held
+
+
 def cmd_queue():
     """Rows in the order to start them. `resume` and `new` rows fit in the
     concurrency slots; the rest show as `hold` until a running job finishes."""
@@ -2054,15 +2063,7 @@ def cmd_queue():
     for n, j in sorted(jobs.items()):
         if n not in open_numbers and j["stage"] not in TERMINAL | WAITING:
             other_rows.append(("skip", n, j["id"], j["stage"], f"issue is closed or no longer labeled {LABELS['queue']}"))
-    # Jobs already in a running stage hold a slot whether or not an agent is on them.
-    slots = CONCURRENCY - len(running(jobs.values()))
-    rows = list(running_rows)
-    for row in replied_rows + new_rows:
-        if slots > 0:
-            rows.append(row)
-            slots -= 1
-        else:
-            rows.append(("hold",) + row[1:4] + (f"concurrency {CONCURRENCY} reached",))
+    rows = fit_slots(running_rows + replied_rows + new_rows, CONCURRENCY)
     hold = paused()
     if hold:
         print(paused_line(hold))

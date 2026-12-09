@@ -24,7 +24,7 @@ class OrchestrateEnvTest(unittest.TestCase):
         seen = self.seen
 
         class RecordingLoop:
-            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None):
+            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None, concurrency=1):
                 seen["agent_env"] = dict(agent_env or {})
 
             def run(self, issue):
