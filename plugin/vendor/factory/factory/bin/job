@@ -1067,6 +1067,23 @@ def fetch_issue(number):
                    "number,title,body,author,labels,state,url,comments")
 
 
+PRE_APPROVED_RE = re.compile(r"^## Pre-approved\n(.*?)(?=^## |\Z)", re.M | re.S)
+
+
+def pre_approved(issue):
+    """Items under `## Pre-approved` in the issue body, when its author may act for the factory
+    (pr_feedback.allowed, and the operator). Anyone else's list is quoted text, not a decision."""
+    if issue["author"]["login"] not in pr_feedback_allowed():
+        return []
+    m = PRE_APPROVED_RE.search(issue.get("body") or "")
+    return [line[2:].strip() for line in (m.group(1).splitlines() if m else []) if line.startswith("- ")]
+
+
+def unapproved_risky(risky, approved):
+    """The risky paths no pre-approved pattern covers."""
+    return [p for p in risky if not any(fnmatch.fnmatch(p, pat) for pat in approved)]
+
+
 def write_issue_md(job):
     issue = fetch_issue(job["issue"])
     author = issue["author"]["login"]
@@ -1084,6 +1101,9 @@ def write_issue_md(job):
         "",
         quote(issue["body"] or ""),
     ]
+    approved = pre_approved(issue)
+    if approved:
+        lines += ["", "## Pre-approved by the author", ""] + [f"- {item}" for item in approved]
     comments = [c for c in issue["comments"] if c["author"]["login"] in trusted]
     if comments:
         lines += ["", "## Comments"]
@@ -2123,6 +2143,8 @@ def cmd_merge(job):
     if job.get("feedback_pending") or pr_comments(job):
         return fail(unhandled)
     risky = risky_listed(job)
+    if risky:
+        risky = unapproved_risky(risky, pre_approved(fetch_issue(job["issue"])))
     if risky and not risk_approved(job):
         job["risk_stopped"] = True
         job.pop("risk_ok_sha", None)

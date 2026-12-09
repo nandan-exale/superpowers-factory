@@ -58,6 +58,11 @@ ESCALATE if any of them fails, or if the change:
 
 Tailor these lists to the project: what must a human always see here?
 
+Issue.md may have a `## Pre-approved by the author` section: decisions the
+author already made, from a trusted author. An ESCALATE trigger that matches a
+listed item exactly is decided: approve it rather than escalating. Anything
+beyond what the item names still escalates.
+
 ## Write decision.md
 
 ```markdown
