@@ -64,8 +64,10 @@ def fake_runtime(script, own_for, env):
 class FakePipeline:
     def __init__(self, first):
         self.first, self.daily, self.learn_files, self.finished = first, False, [], []
+        self.begun = []
 
     def begin(self, row):
+        self.begun.append(row[3])
         return row[2], self.first.pop(row[2], [])
 
     def after(self, job_id, dones):
@@ -186,6 +188,31 @@ class LoopTest(LoopCase):
         lp.run()
         self.assertEqual(self.pipe.finished, [])
         self.assertIn("PAUSED: main is red (since t; …)", self.lines)
+
+    def test_a_job_that_becomes_runnable_during_the_run_is_begun_again(self):
+        self.cli.answer("job", "queue", out="resume\t12\t004-x\tneeds-human\tPR feedback\n")
+        lp = self.loop([self.spawn("builder")])
+        lp.fill(None)
+        lp.drain()
+        self.cli.answer("job", "queue", out="resume\t12\t004-x\tbuild\tPR feedback\n")
+        lp.fill(None)
+        self.assertEqual(self.pipe.begun, ["needs-human", "build"])
+
+    def test_a_job_that_stopped_in_the_same_state_is_not_begun_again(self):
+        self.cli.answer("job", "queue", out="resume\t12\t004-x\tbuild\tround 1\n")
+        lp = self.loop([self.spawn("builder")])
+        lp.fill(None)
+        lp.drain()
+        lp.fill(None)
+        self.assertEqual(self.pipe.begun, ["build"])
+
+    def test_no_job_starts_while_every_slot_holds_a_live_batch(self):
+        self.cli.answer("job", "queue", out="resume\t13\t005-y\tbuild\tround 1\n")
+        lp = self.loop([self.spawn("builder")])
+        lp.concurrency = 1
+        lp.batches["004-x"] = {"spawns": [], "runs": {}, "done": {}, "snap": None}
+        lp.fill(None)
+        self.assertEqual(self.pipe.begun, [])
 
     def test_run_one_issue_ignores_others(self):
         lp = self.loop([self.spawn("builder")])

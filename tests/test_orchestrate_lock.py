@@ -41,7 +41,7 @@ class OrchestrateLockTest(unittest.TestCase):
         test = self
 
         class FakeLoop:
-            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None):
+            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None, concurrency=1):
                 test.constructed.append(self)
 
             def run(self, issue):
