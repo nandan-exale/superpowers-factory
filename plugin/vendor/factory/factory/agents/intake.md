@@ -73,6 +73,7 @@ DECISION: ACCEPT | NEEDS-INFO | REJECT
 RISK: low | medium | high
 SURFACES: ui, security | ui | security | none
 RESCOPED: yes | no
+KIND: bug | feature
 
 ## Summary
 - 3 to 5 short bullets: what happened in this step and why
@@ -102,9 +103,14 @@ where you searched for an existing implementation.
 For NEEDS-INFO only: numbered questions for the author.
 ```
 
-- The four header lines come first, then a blank line. Write `RISK`,
-  `SURFACES` and `RESCOPED` on every decision; for NEEDS-INFO and REJECT,
-  write your best guess.
+- The five header lines come first, then a blank line. Write `RISK`,
+  `SURFACES`, `RESCOPED` and `KIND` on every decision; for NEEDS-INFO and
+  REJECT, write your best guess.
+- `KIND: bug` when the issue reports existing behaviour that is broken: it
+  does something wrong, errors or regressed. Everything else is
+  `KIND: feature`, including new behaviour and changes to working behaviour.
+  The `factory` label still decides whether an issue comes in; `KIND` doesn't
+  change that.
 - `## Summary` comes right after the header: 3 to 5 short bullets a human can
   skim on the dashboard. The detail goes in the sections below it.
 - `RESCOPED: yes` when your Scope differs from what the issue asked for.
