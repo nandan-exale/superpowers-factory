@@ -308,6 +308,8 @@ def agents_md_candidates(text):
     for span in CODE_SPAN.findall("\n".join(prose)):
         span = span.strip()
         words = span.split()
+        if not words:
+            continue
         candidate = span if len(words) == 1 else words[0]
         if "/" not in candidate or candidate.startswith(("/", "~")) or NOT_A_PATH.search(candidate):
             continue

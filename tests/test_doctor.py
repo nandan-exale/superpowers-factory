@@ -395,6 +395,11 @@ class DoctorTest(unittest.TestCase):
                              "`docs/*.md` `$HOME/x` `{a,b}/c` `../outside/file`\n")
         self.assertIn("PASS agents-md\n", res.stdout)
 
+    def test_agents_md_skips_blank_spans(self):
+        res = self.agents_md("A blank span: ` `\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+        self.assertNotIn("IndexError", res.stdout)
+
     def test_agents_md_reports_each_path_once(self):
         res = self.agents_md("`docs/gone.md`, `docs/gone.md`, `docs/gone.md`\n")
         self.assertEqual(res.stdout.count("WARN agents-md: "), 1, res.stdout)
