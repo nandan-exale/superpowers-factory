@@ -16,7 +16,7 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   `factory/lib/runtimes/` holds the agent CLI adapters (`claude`, `codex`,
   `opencode`, `copilot`, `cursor`); `factory/agents/` the agents;
   `factory/lib/secretscan.py` holds the secret rules and scanner, and
-  `factory/lib/reporting.py` the report and digest, which `bin/job` calls with
+  `factory/lib/reporting.py` the report and digest, which `factory/bin/job` calls with
   its helpers passed in.
 - `tests/fixtures/runtimes/`: each CLI's output, recorded by hand from the real
   CLI (6b plan, Task 1); the adapter tests replay it.
