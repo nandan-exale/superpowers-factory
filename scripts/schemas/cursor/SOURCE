@@ -1,0 +1,10 @@
+Cursor plugin manifest JSON Schema, vendored as a pinned snapshot, unmodified.
+File: plugin.schema.json
+Source: https://github.com/cursor/plugins/blob/8b41f6814e682e6c9614ab8537724a0dc72bdc3a/schemas/plugin.schema.json
+Upstream commit: 8b41f6814e682e6c9614ab8537724a0dc72bdc3a (2026-12-10, repository head when copied)
+The file last changed upstream in commit 5229aad76c37451561c5b81a9b5072ae1c549a5b (2026-09-10).
+Modifications: none; the file is byte-identical to the upstream copy at that commit.
+License: none published. The repository has no LICENSE file and GitHub reports no license.
+Used by scripts/check (cursor-manifest) to validate plugin/.cursor-plugin/plugin.json.
+To update: fetch schemas/plugin.schema.json from github.com/cursor/plugins at the newer commit,
+replace plugin.schema.json with it unchanged, and update the commit and dates above.

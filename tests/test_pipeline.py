@@ -310,6 +310,125 @@ class AfterTest(PipelineCase):
         self.assertTrue(self.p.daily)
 
 
+class AdvisorTest(PipelineCase):
+    ADVISOR = {"tier": "strong", "effort": "high", "gate_failures": 2}
+
+    def setUp(self):
+        super().setUp()
+        self.cli.config = lambda: {**CONFIG, "advisor": self.ADVISOR}
+        self.p = Pipeline(self.cli, say=self.lines.append, caps={"stop_hook": True})
+        self.write("build.md", "STATUS: READY\n")
+        self.cli.answer("gate", "004-x", code=1, out="GATE: FAIL (004-x round 2)\n")
+
+    def checks(self, *verdicts):
+        for n, verdict in enumerate(verdicts, 1):
+            (self.folder / f"round-{n}").mkdir(exist_ok=True)
+            self.write(f"round-{n}/checks.md", f"GATE: {verdict}\nCOMMIT: abc\n\nlog\n")
+
+    def builder_done(self, rnd):
+        self.set(stage="build", round=rnd, sessions={"builder": "sess-9"})
+        spawn = pipeline.Spawn("004-x", "builder", "P", self.repo, self.folder, ())
+        return self.p.after("004-x", [self.done(spawn)])
+
+    def advisor_done(self, ok=True):
+        spawn = pipeline.Spawn("004-x", "advisor", "P", self.repo, self.folder, ("advice.md",))
+        return self.p.after("004-x", [self.done(spawn, ok=ok)])
+
+    def advisor_calls(self):
+        return self.cli.called("job", "agent", "004-x", "advisor")
+
+    def test_first_failure_goes_straight_to_the_builder(self):
+        self.checks("FAIL")
+        s = self.only(self.builder_done(1))
+        self.assertEqual(s.role, "builder")
+        self.assertEqual(self.advisor_calls(), [])
+
+    def test_second_failure_spawns_the_advisor_first(self):
+        self.checks("FAIL", "FAIL")
+        s = self.only(self.builder_done(2))
+        self.assertEqual((s.role, s.own), ("advisor", ("advice.md",)))
+        self.assertEqual(s.cwd, self.repo / ".worktrees/004-x")
+        self.assertIn("rounds 1, 2", s.prompt)
+        self.assertEqual(len(self.advisor_calls()), 1)
+
+    def test_only_build_gates_count_not_passes_or_merge_checks(self):
+        self.checks("FAIL", "PASS")
+        self.write("round-2/merge-checks.md", "GATE: FAIL\n")
+        self.assertEqual(self.p.failed_rounds("004-x"), [1])
+        self.assertEqual(self.only(self.builder_done(2)).role, "builder")
+
+    def test_the_advice_reaches_the_builder(self):
+        self.checks("FAIL", "FAIL")
+        self.builder_done(2)
+        self.write("advice.md", "Stop patching the symptom; fix the parser.\n")
+        s = self.only(self.advisor_done())
+        self.assertEqual(s.role, "builder")
+        for prompt in (s.prompt, s.fresh_prompt):
+            self.assertIn("Stop patching the symptom; fix the parser.", prompt)
+            self.assertIn(pipeline.prompts.gate_failed(2), prompt)
+        self.assertEqual(s.resume, "sess-9")
+
+    def test_the_advice_reaches_a_builder_after_a_restart(self):
+        self.checks("FAIL", "FAIL")
+        self.set(stage="build", round=3)
+        self.write("advice.md", "Rewrite the parser.\n")
+        s = self.only(self.advisor_done())
+        self.assertIn(pipeline.prompts.gate_failed(2), s.prompt)
+        self.assertIn("Rewrite the parser.", s.prompt)
+
+    def test_no_second_consult(self):
+        self.checks("FAIL", "FAIL", "FAIL")
+        self.write("advice.md", "Earlier advice.\n")
+        self.p = Pipeline(self.cli, say=self.lines.append, caps={"stop_hook": True})   # an orchestrator restart
+        s = self.only(self.builder_done(3))
+        self.assertEqual(s.role, "builder")
+        self.assertEqual(self.advisor_calls(), [])
+
+    def test_last_round_goes_to_needs_human_without_the_advisor(self):
+        self.checks("FAIL", "FAIL", "FAIL")
+        self.cli.answer("job", "advance", "004-x", "build", code=1, err="job: round 3 of 3: go to needs-human")
+        self.assertEqual(self.builder_done(3), [])
+        self.assertIn(("job", "advance", "004-x", "needs-human"), self.cli.called("job"))
+        self.assertEqual(self.advisor_calls(), [])
+
+    def test_missing_advice_is_asked_for_once_then_escalated(self):
+        self.checks("FAIL", "FAIL")
+        self.builder_done(2)
+        again = self.only(self.advisor_done())
+        self.assertEqual(again.role, "advisor")
+        self.assertIn("advice.md is missing or empty", again.prompt)
+        self.write("advice.md", "  \n")
+        self.assertEqual(self.advisor_done(), [])
+        self.assertEqual(len(self.cli.called("job", "escalate", "004-x")), 1)
+
+    def test_a_failed_advisor_run_escalates(self):
+        self.checks("FAIL", "FAIL")
+        self.builder_done(2)
+        self.assertEqual(self.advisor_done(ok=False), [])
+        self.assertEqual(len(self.cli.called("job", "escalate", "004-x")), 1)
+
+    def test_pr_comments_survive_the_advisor(self):
+        self.checks("FAIL", "FAIL")
+        self.cli.answer("job", "pr-feedback", "004-x", out="PR-FEEDBACK: feedback-1.md (1 new comments)\n")
+        self.builder_done(2)
+        self.write("advice.md", "Do X.\n")
+        s = self.only(self.advisor_done())
+        self.assertIn("Also address PR comments in feedback-1.md.", s.prompt)
+
+    def test_unset_config_is_unchanged(self):
+        self.cli.config = lambda: CONFIG
+        self.p = Pipeline(self.cli, say=self.lines.append, caps={"stop_hook": True})
+        self.checks("FAIL", "FAIL", "FAIL")
+        s = self.only(self.builder_done(2))
+        job = self.cli.state("004-x")
+        why = pipeline.prompts.gate_failed(2)
+        self.assertEqual(s.prompt, pipeline.prompts.build(self.p.head(job), 2, 5140, why))
+        self.assertEqual(s.fresh_prompt, pipeline.prompts.build(self.p.head(job), 2, 5140,
+                                                                f"{why} {pipeline.prompts.RESUMING}"))
+        self.assertEqual(self.advisor_calls(), [])
+        self.assertFalse((self.folder / "advice.md").exists())
+
+
 class SyncBaseTest(PipelineCase):
     """Builders after round 1 start from a branch the factory synced with the base, outside the sandbox."""
 
@@ -342,6 +461,20 @@ class SyncBaseTest(PipelineCase):
     def test_a_merge_in_progress_is_handed_to_the_builder(self):
         s = self.only(self.resume_build("UPDATE-BRANCH: 004-x merge in progress\n"))
         self.assertIn(pipeline.prompts.finish_merge("main", []), s.prompt)
+
+    def test_a_failed_pr_check_is_handed_to_the_builder(self):
+        self.set(stage="build", round=2, sessions={"builder": "sess-1"}, ci_failed="round-1/ci-failures.md")
+        self.write("round-1/ci-failures.md", "## test\n\n```\nAssertionError: boom\n```\n")
+        s = self.only(self.p.builder("004-x", resuming=True))
+        for prompt in (s.prompt, s.fresh_prompt):
+            self.assertIn("CI failed", prompt)
+            self.assertIn("## test", prompt)
+            self.assertIn("AssertionError: boom", prompt)
+
+    def test_a_missing_ci_failures_file_adds_nothing(self):
+        self.set(stage="build", round=2, ci_failed="round-1/ci-failures.md")
+        s = self.only(self.p.builder("004-x", resuming=True))
+        self.assertNotIn("CI failed", s.prompt)
 
     def test_needs_human_spawns_no_builder(self):
         out = "004-x: needs-human: The job branch couldn't be synced with main:\n"

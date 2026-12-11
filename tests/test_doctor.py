@@ -212,6 +212,15 @@ class DoctorTest(unittest.TestCase):
                      "secret_scan.allow"):
             self.assertIn(text, out)
 
+    def test_bad_pr_check_wait_fails(self):
+        for minutes in (0, "x", True):
+            def change(text, minutes=minutes):
+                cfg = json.loads(text)
+                cfg["watch"] = {"pr_max_minutes": minutes}
+                return json.dumps(cfg)
+            self.edit("factory/config.json", change)
+            self.assertFails("config", "watch.pr_max_minutes must be a positive integer")
+
     def test_bad_handoff_cap_fails(self):
         for cap in (0, "8", True):
             def change(text, cap=cap):
