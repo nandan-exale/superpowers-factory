@@ -163,6 +163,18 @@ class ParseTest(unittest.TestCase):
         self.assertIn("binary file", text)
         self.assertIn("img/a.png", text)
 
+    def test_form_feed_and_line_separator_stay_inside_their_line(self):
+        diff = ("diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1,2 +1,4 @@\n"
+                " keep\n+a\x0c+b\n+c\u2028 d\n+e\n")
+        [hunk] = review_page.parse_diff(diff)[0]["hunks"]
+        self.assertEqual(hunk["lines"], [("ctx", 1, "keep"), ("add", 2, "a\x0c+b"), ("add", 3, "c\u2028 d"),
+                                         ("add", 4, "e")])
+
+    def test_the_final_newline_is_not_a_context_line(self):
+        diff = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n"
+        [hunk] = review_page.parse_diff(diff)[0]["hunks"]
+        self.assertEqual([k for k, _, _ in hunk["lines"]], ["del", "add"])
+
     def test_path_with_a_space(self):
         diff = "diff --git a/my dir/a.py b/my dir/a.py\n--- a/my dir/a.py\n+++ b/my dir/a.py\n@@ -1 +1 @@\n-a\n+b\n"
         self.assertEqual(review_page.parse_diff(diff)[0]["path"], "my dir/a.py")
@@ -245,6 +257,11 @@ class IsolationTest(unittest.TestCase):
         text = review_page.render_page(f"007-{XSS}", 7, XSS, 12, XSS, diff, [finding(f"src/a.py:1 {XSS}", tag=XSS)])
         self.assertNotIn("<script", text)
         self.assertGreaterEqual(text.count(ESCAPED), 6)
+
+    def test_page_is_phone_friendly_and_hunks_are_keyboard_reachable(self):
+        text = render()
+        self.assertIn('<meta name="viewport" content="width=device-width, initial-scale=1">', text)
+        self.assertIn('id="file-1-hunk-1" tabindex="0" role="region" aria-label="Hunk 1 of src/app.py"', text)
 
     def test_header_and_missing_reason(self):
         text = render(reason=None)
