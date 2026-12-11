@@ -50,6 +50,7 @@
     "intake": { "tier": "strong", "effort": "high" },
     "learner": { "tier": "strong", "effort": "high" }
   },
+  "advisor": { "tier": "strong", "effort": "high", "gate_failures": 2 },
   "routing": {
     "low": {
       "spec-writer": { "tier": "strong",   "effort": "medium" },

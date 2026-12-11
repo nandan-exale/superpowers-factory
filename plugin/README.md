@@ -587,6 +587,14 @@ Nothing changes until you decide: read the proposal, and **add the `factory`
 label** if you want the factory to build it. Proposals that need a protected
 file say so, and are yours to make.
 
+A second source is your own interactive sessions. When a turn ends, a Stop hook
+reads what you typed and proposes the rule-shaped corrections ("never …",
+"don't …", "we always …") as bullets in
+`factory/jobs/session-learnings/pending.md`, at most 3 per session. Nothing
+reaches `AGENTS.md` until you accept it: ask `/factory` to review the pending
+learnings, and it lists them and accepts or rejects each one on your say-so.
+Rejected bullets are never proposed again.
+
 ---
 
 ## Safety: what stays with you
@@ -653,6 +661,13 @@ tells Claude one of three things: offer `/factory-install`, offer
 plan. It writes nothing and makes no network calls. If you decline the install
 offer, `tools/factory-state decline` writes a `factory-declined` marker in the
 clone's `.git` folder; `tools/factory-state reset` removes it.
+
+**When a turn ends.** A hook runs `hooks/factory-learn.py`. It reads the
+session transcript and the project's agent file (`AGENTS.md`, else
+`CLAUDE.md`), and writes only under `factory/jobs/session-learnings/`, which is
+gitignored. It never edits `AGENTS.md`. It makes no network or model calls: the
+bullets come from fixed rules, and any that look like a secret are dropped. It
+skips factory job sessions and projects without the factory.
 
 **When you run `/factory-install`.** After you say yes, it writes into the
 project, and leaves the commit to you:

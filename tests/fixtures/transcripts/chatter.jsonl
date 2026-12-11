@@ -1,0 +1,10 @@
+{"type": "user", "message": {"role": "user", "content": "Can you fix the build?"}, "sessionId": "s1"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Never mind the warnings; always check the log."}]}}
+{"type": "user", "message": {"role": "user", "content": "thanks!"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Don't worry about the lint errors."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "never mind"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Don't bother with the docs right now."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Never do that this time."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Stop here."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Don't."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "we don't use that yet"}, "sessionId": "s1"}

@@ -1,0 +1,5 @@
+{"type": "user", "message": {"role": "user", "content": "Never commit directly to main."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Always run the linter before pushing."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Don't add new dependencies without asking."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Avoid wildcard imports in modules."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Stop adding trailing whitespace to files."}, "sessionId": "s1"}

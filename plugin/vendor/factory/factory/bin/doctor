@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 import runtimes  # noqa: E402
 
 AGENTS = ("intake", "spec-writer", "builder", "reviewer-code",
-          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner")
+          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner", "advisor")
 AGENT_KEYS = {"name", "description", "access"}
 EXECUTABLES = ("factory/checks.sh", "factory/bin/job", "factory/bin/gate", "factory/bin/route",
                "factory/bin/stop-hook", "factory/bin/doctor", "factory/bin/runner",

@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import unittest
 
 from budget_case import AGENTS, BudgetCase
@@ -182,6 +183,28 @@ class EnforcementTest(BudgetCase):
         self.assertEqual(actions["7"][0], "wait")
         self.assertEqual(actions["8"][0], "wait")
         self.assertIn("daily budget", actions["8"][1])
+
+
+class AdvisorCostTest(BudgetCase):
+    def setUp(self):
+        super().setUp()
+        self.job.cost_usd = self.project.load_job().cost_usd   # the real one, reading runs/
+
+    def advisor_run(self, usd):
+        (self.d / "runs").mkdir(exist_ok=True)
+        (self.d / "runs" / "001-advisor.json").write_text(
+            json.dumps({"role": "advisor", "cost_usd": usd, "cost_by_model": {"claude-opus-5-5": usd}}))
+
+    def test_advisor_run_counts_toward_the_job_cost(self):
+        self.advisor_run(3.5)
+        self.assertEqual(self.current()["cost_usd"], 3.5)
+
+    def test_advisor_run_over_the_budget_stops_the_next_advance(self):
+        self.in_review()
+        self.advisor_run(30.0)
+        job = self.advance("approve")
+        self.assertEqual(job["stage"], "needs-human")
+        self.assertIn("budget: $30.00 of $25.00 used", (self.d / "decision.md").read_text())
 
 
 class SummaryTest(BudgetCase):

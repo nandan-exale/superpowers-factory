@@ -45,6 +45,10 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   compares with `tests/evals/baseline.json`. Their unit tests fake `claude` and `gh`.
 - `plugin/tools/factory-handoff-check`: the handoff skill's read-only pre-filing checks
   (`<spec> <plan>`); tested by `tests/test_handoff_check.py`.
+- `plugin/hooks/factory-learn.py`: the Stop hook that proposes AGENTS.md bullets from interactive sessions
+  into `factory/jobs/session-learnings/pending.md`. It loads the plugin's own copy of
+  `plugin/vendor/factory/factory/lib/session_learnings.py` (extraction, pending files, accept and
+  reject, also behind `factory/bin/job learnings`), never project code.
 - `plugin/tools/factory-uninstall-settings`: removes only the factory's Stop hook from a
   project's `.claude/settings.json`; `plugin/skills/factory-uninstall/` is the
   `/factory-uninstall` skill that uses it.

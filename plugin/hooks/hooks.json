@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/factory-learn.py\"",
+            "async": false,
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
