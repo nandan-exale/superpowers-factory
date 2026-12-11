@@ -146,7 +146,7 @@ STYLE = """
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 1100px; padding: 24px 32px; background: var(--bg); color: var(--text);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
-h1 { font-size: 20px; margin: 0 0 4px; font-family: var(--mono); }
+h1 { font-size: 20px; margin: 0 0 4px; font-family: var(--mono); overflow-wrap: anywhere; }
 h2 { font-size: 15px; margin: 32px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 h3 { font: 13px var(--mono); margin: 0 0 8px; color: var(--active); overflow-wrap: anywhere; }
 a { color: var(--active); }
