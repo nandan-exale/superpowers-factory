@@ -275,6 +275,7 @@ install again:
 | `/factory-update` | Claude Code, in a project | Updates an installed factory to the plugin's version. Keeps your changes, shows every diff, never commits. |
 | `/factory-uninstall` | Claude Code, in a project | Removes the factory from this project (keeps job history and labels). |
 | `/factory-handoff` | Claude Code, after a plan | Files the committed spec and plan, from Superpowers or any other tool, as one `factory:planned` issue. |
+| `/factory-review <pr\|branch>` | Claude Code | Reviews a PR or branch with the factory's reviewer lenses (code, security, and ux and ui for UI changes) and prints the findings by severity. Read-only; posts nothing to GitHub. |
 | `/factory run` | Claude Code | Builds every open `factory` issue, `concurrency` at a time. |
 | `/factory run <n>` | Claude Code | Builds only issue `#n`. |
 | `factory/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
@@ -677,6 +678,14 @@ project, and leaves the commit to you:
 
 `/factory-uninstall` removes these, except the labels, the `.gitignore`
 entries and your job history.
+
+**When you run `/factory-review`.** `tools/factory-review-diff` reads the
+pull request with `gh pr view` and `gh pr diff`, or, for a branch, runs `git
+fetch` of the base branch and `git diff` and `git log` against it. It writes
+the diff and description to a temp folder, which the skill deletes when it is
+done. Read-only subagents with only Read, Grep and Glob apply the reviewer
+checklists in `factory/agents/` (the copies in your checked-out branch, so a branch that edits them is reviewed with its own version). It posts nothing to GitHub and changes no
+branch or file in your project.
 
 **When the factory runs a job.** `factory/bin/orchestrate` starts your agent
 CLI headless, once per agent. With Claude Code that is `claude -p
