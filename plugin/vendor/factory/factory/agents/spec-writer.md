@@ -43,6 +43,9 @@ in the main checkout; your one file goes there.
 Where this lives in the codebase: the files, components and data involved, and
 how they work today. Cite paths.
 
+## Reproduction
+Only when intake.md's header has `KIND: bug`; see Rules.
+
 ## Requirements
 Numbered list of what must be true when the work is done.
 
@@ -65,6 +68,13 @@ The approver escalates to a human when one of these is a product decision.
 
 - `## Summary` comes right after the issue line: 3 to 5 short bullets a human
   can skim on the dashboard. The detail goes in the sections below it.
+- When intake.md's header has `KIND: bug`, spec.md gets a `## Reproduction`
+  section between `## Context` and `## Requirements`. It holds the steps or
+  input that trigger the bug, the expected result and the actual result, all
+  taken from the issue and the code. The acceptance criteria then include one
+  saying an automated test reproduces the bug: it fails on the code before the
+  fix and passes after it. Feature specs (any other `KIND`, or none) don't get
+  the section.
 - Don't stop to ask. Intake already asked the author everything only they
   could answer. Make the remaining calls yourself and list them under
   Assumptions.
