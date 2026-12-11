@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_JSON = Path("plugin/.claude-plugin/plugin.json")
+CURSOR_JSON = Path("plugin/.cursor-plugin/plugin.json")
 MARKET_JSON = Path(".claude-plugin/marketplace.json")
 CHANGELOG = Path("CHANGELOG.md")
 HASHES = Path("plugin/vendor/known-hashes.json")
@@ -96,7 +97,7 @@ def release(version, editor):
     if git("tag", "--list", f"v{version}"):
         raise Stop(f"tag v{version} already exists")
     new = section(version, subjects(), date.today().isoformat())
-    for rel in (PLUGIN_JSON, MARKET_JSON):
+    for rel in (PLUGIN_JSON, CURSOR_JSON, MARKET_JSON):
         bump(rel, version)
     if script("known-hashes") != 0:
         raise Stop("scripts/known-hashes failed; the release changes are left uncommitted")
@@ -107,7 +108,7 @@ def release(version, editor):
         subprocess.run([*shlex.split(editor), str(log)], check=False)
     if script("check") != 0:
         raise Stop("scripts/check failed; the release changes are left uncommitted")
-    git("add", "--", str(PLUGIN_JSON), str(MARKET_JSON), str(CHANGELOG), str(HASHES))
+    git("add", "--", str(PLUGIN_JSON), str(CURSOR_JSON), str(MARKET_JSON), str(CHANGELOG), str(HASHES))
     git("commit", "-q", "-m", f"chore: release {version}")
     git("tag", "-a", f"v{version}", "-m", f"Release {version}")
     branch = git("rev-parse", "--abbrev-ref", "HEAD")

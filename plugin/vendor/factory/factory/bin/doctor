@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 import runtimes  # noqa: E402
 
 AGENTS = ("intake", "spec-writer", "builder", "reviewer-code",
-          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner")
+          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner", "advisor")
 AGENT_KEYS = {"name", "description", "access"}
 EXECUTABLES = ("factory/checks.sh", "factory/bin/job", "factory/bin/gate", "factory/bin/route",
                "factory/bin/stop-hook", "factory/bin/doctor", "factory/bin/runner",
@@ -129,13 +129,16 @@ def check_config():
     watch = cfg.get("watch")
     if watch is not None:
         if not isinstance(watch, dict):
-            problems.append(fail("watch must be an object with enabled, max_minutes and ignore_workflows"))
+            problems.append(fail("watch must be an object with enabled, max_minutes, pr_max_minutes and ignore_workflows"))
         else:
             if not isinstance(watch.get("enabled", True), bool):
                 problems.append(fail("watch.enabled must be true or false"))
             mins = watch.get("max_minutes", 60)
             if isinstance(mins, bool) or not isinstance(mins, int) or mins <= 0:
                 problems.append(fail("watch.max_minutes must be a positive integer"))
+            pr_mins = watch.get("pr_max_minutes", 60)
+            if isinstance(pr_mins, bool) or not isinstance(pr_mins, int) or pr_mins <= 0:
+                problems.append(fail("watch.pr_max_minutes must be a positive integer"))
             names = watch.get("ignore_workflows", [])
             if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
                 problems.append(fail("watch.ignore_workflows must be a list of workflow names"))
