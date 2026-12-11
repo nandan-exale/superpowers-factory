@@ -194,6 +194,24 @@ class CheckTest(RepoCopyTest):
         self.edit_config(lambda cfg: cfg["agents"].update(intake="fable"))
         self.assertFails("config", "agents.intake: expected an object with tier and effort")
 
+    def test_shipped_advisor_entry_passes(self):
+        code, out = self.run_check()
+        self.assertIn("PASS config", out)
+
+    def test_advisor_unknown_tier_fails(self):
+        self.edit_config(lambda cfg: cfg["advisor"].update(tier="huge"))
+        self.assertFails("config", "advisor: tier 'huge' isn't one of fast, balanced, strong, frontier")
+
+    def test_advisor_non_integer_gate_failures_fails(self):
+        for bad in ("2", 0, True, 1.5):
+            with self.subTest(bad=bad):
+                self.edit_config(lambda cfg: cfg["advisor"].update(gate_failures=bad))
+                self.assertFails("config", "advisor: gate_failures must be an integer of 1 or more")
+
+    def test_advisor_wrong_shape_fails(self):
+        self.edit_config(lambda cfg: cfg["advisor"].pop("gate_failures"))
+        self.assertFails("config", "advisor: expected an object with tier, effort and gate_failures")
+
     def test_agent_with_model_fails(self):
         self.edit("plugin/vendor/factory/factory/agents/builder.md",
                   lambda text: text.replace("name: builder\n", "name: builder\nmodel: opus\n", 1))
