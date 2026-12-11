@@ -105,9 +105,9 @@ agents.
 
    | Stage | Who | What happens |
    |---|---|---|
-   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is. Planned issues skip this; their plan is used as written. |
-   | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria (skipped for planned issues). |
-   | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. |
+   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. Planned issues skip this; their plan is used as written. |
+   | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria; bug specs include how to reproduce the bug (skipped for planned issues). |
+   | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. For a bug, the first commit is a test that reproduces it. |
    | gate | `factory/bin/gate` | Runs your `factory/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
    | review | reviewer agents | A code reviewer always; UX, UI and security reviewers when the change touches those areas. |
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
@@ -214,7 +214,9 @@ as shown, not from a local checkout: a local path is copied whole, `.git` and
 `.worktrees/` included.
 
 The factory itself still runs on Claude Code; other agents get the install,
-handoff and update skills. Codex runs the plugin's session hook only after you
+handoff and update skills. Cursor installs get the skills but not the
+session-start hook, because no confirmed Cursor equivalent of `SessionStart`
+exists yet. Codex runs the plugin's session hook only after you
 trust it with `/hooks`. Each agent also needs
 [Superpowers](#requirements) installed.
 
@@ -580,6 +582,14 @@ Nothing changes until you decide: read the proposal, and **add the `factory`
 label** if you want the factory to build it. Proposals that need a protected
 file say so, and are yours to make.
 
+A second source is your own interactive sessions. When a turn ends, a Stop hook
+reads what you typed and proposes the rule-shaped corrections ("never …",
+"don't …", "we always …") as bullets in
+`factory/jobs/session-learnings/pending.md`, at most 3 per session. Nothing
+reaches `AGENTS.md` until you accept it: ask `/factory` to review the pending
+learnings, and it lists them and accepts or rejects each one on your say-so.
+Rejected bullets are never proposed again.
+
 ---
 
 ## Safety: what stays with you
@@ -609,6 +619,11 @@ file say so, and are yours to make.
   as usual but stops before merging. Review it, add `factory:risk-ok` to the
   issue and run `/factory run` again, or merge it yourself. The label covers
   the commit you reviewed: if the branch changes again, it stops again.
+- **The PR's own checks.** Before merging, the factory reads the job PR's
+  checks. A red one goes back to the builder with the failing log while rounds
+  remain, and to you on the last round. Running checks make the merge wait, up
+  to `watch.pr_max_minutes`, then the job stops for you. Workflows in
+  `watch.ignore_workflows` are ignored.
 - **Secrets.** The builder pushes with `factory/bin/job push`, which refuses
   to push added lines that look like private keys or tokens. Merge commits are
   scanned against their first parent. Private keys and AWS, GitHub, Anthropic
@@ -641,6 +656,13 @@ tells Claude one of three things: offer `/factory-install`, offer
 plan. It writes nothing and makes no network calls. If you decline the install
 offer, `tools/factory-state decline` writes a `factory-declined` marker in the
 clone's `.git` folder; `tools/factory-state reset` removes it.
+
+**When a turn ends.** A hook runs `hooks/factory-learn.py`. It reads the
+session transcript and the project's agent file (`AGENTS.md`, else
+`CLAUDE.md`), and writes only under `factory/jobs/session-learnings/`, which is
+gitignored. It never edits `AGENTS.md`. It makes no network or model calls: the
+bullets come from fixed rules, and any that look like a secret are dropped. It
+skips factory job sessions and projects without the factory.
 
 **When you run `/factory-install`.** After you say yes, it writes into the
 project, and leaves the commit to you:

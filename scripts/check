@@ -13,11 +13,17 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))  # tests load this file by path, so its directory isn't on sys.path
+
+import jsonschema_lite  # noqa: E402
+
 TEST_WORKERS = 8  # more gains little: the tests contend for process spawning, not CPU
 FACTORY = Path("plugin/vendor/factory/factory")
 JSON_FILES = (
     ".claude/settings.json",
     "plugin/.claude-plugin/plugin.json",
+    "plugin/.cursor-plugin/plugin.json",
+    "scripts/schemas/cursor/plugin.schema.json",
     ".claude-plugin/marketplace.json",
     "plugin/vendor/factory/factory/config.json",
     "plugin/hooks/hooks.json",
@@ -52,6 +58,25 @@ def check_json(root, opts):
     return problems
 
 
+CURSOR_MANIFEST = "plugin/.cursor-plugin/plugin.json"
+CURSOR_SCHEMA = "scripts/schemas/cursor/plugin.schema.json"
+SHARED_FIELDS = ("name", "version", "license")  # the Cursor manifest must not drift from the Claude one
+
+
+def check_cursor_manifest(root, opts):
+    try:
+        manifest, schema, claude = (json.loads((root / rel).read_text(encoding="utf-8"))
+                                    for rel in (CURSOR_MANIFEST, CURSOR_SCHEMA, "plugin/.claude-plugin/plugin.json"))
+    except (OSError, ValueError) as exc:
+        return [str(exc)]
+    problems = [f"{CURSOR_MANIFEST}: {problem}" for problem in jsonschema_lite.validate(manifest, schema)]
+    for field in SHARED_FIELDS:
+        if manifest.get(field) != claude.get(field):
+            problems.append(f"{CURSOR_MANIFEST}: {field} {manifest.get(field)!r} "
+                            f"!= plugin/.claude-plugin/plugin.json {field} {claude.get(field)!r}")
+    return problems
+
+
 TIERS = ("fast", "balanced", "strong", "frontier")
 CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
@@ -68,6 +93,20 @@ def model_entries(cfg):
             yield f"surface_reviewers.{surface}.{role}", entry
 
 
+def advisor_problems(entry):
+    if not isinstance(entry, dict) or set(entry) != {"tier", "effort", "gate_failures"}:
+        return ["advisor: expected an object with tier, effort and gate_failures"]
+    problems = []
+    if entry["tier"] not in TIERS:
+        problems.append(f"advisor: tier {entry['tier']!r} isn't one of {', '.join(TIERS)}")
+    if entry["effort"] not in CLAUDE_EFFORTS:
+        problems.append(f"advisor: effort {entry['effort']!r} isn't one of {', '.join(CLAUDE_EFFORTS)}")
+    n = entry["gate_failures"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        problems.append(f"advisor: gate_failures must be an integer of 1 or more, not {n!r}")
+    return problems
+
+
 def check_config(root, opts):
     cfg = json.loads((root / FACTORY / "config.json").read_text(encoding="utf-8"))
     problems = []
@@ -82,6 +121,8 @@ def check_config(root, opts):
             problems.append(f"{where}: tier {entry['tier']!r} isn't one of {', '.join(TIERS)}")
         if entry["effort"] not in CLAUDE_EFFORTS:
             problems.append(f"{where}: effort {entry['effort']!r} isn't one of {', '.join(CLAUDE_EFFORTS)}")
+    if "advisor" in cfg:
+        problems += advisor_problems(cfg["advisor"])
     name = cfg.get("runtime", "claude")
     if not isinstance((cfg.get("runtimes") or {}).get(name), dict):
         problems.append(f"runtime {name!r} has no runtimes.{name} object")
@@ -150,7 +191,7 @@ def check_compile(root, opts):
     for rel in ("plugin/tools/factory_files.py", "plugin/tools/factory-handoff-check", "plugin/tools/factory-review-diff",
                 "plugin/tools/factory-manifest",
                 "plugin/tools/factory-state", "plugin/tools/factory-update-plan", "plugin/tools/factory-uninstall-settings",
-                "plugin/hooks/factory-session.py",
+                "plugin/hooks/factory-session.py", "plugin/hooks/factory-learn.py",
                 "scripts/known-hashes", "scripts/release", "scripts/e2e", "scripts/eval"):
         path = root / rel
         if not path.exists():
@@ -328,6 +369,7 @@ def check_tests(root, opts):
 CHECKS = [
     ("license", check_license),
     ("json", check_json),
+    ("cursor-manifest", check_cursor_manifest),
     ("config", check_config),
     ("frontmatter", check_frontmatter),
     ("compile", check_compile),

@@ -168,6 +168,33 @@ class AgentTest(RoutingTestCase):
         self.job.save({**job, "agents": {**LOW, "builder": {"model": "sonnet", "effort": "low"}}})
         self.assertEqual(self.agent("builder"), "model=sonnet effort=low")
 
+    def test_advisor_from_config(self):
+        self.assertEqual(self.agent("advisor"), "model=opus effort=high")
+
+    def test_advisor_needs_no_routing(self):
+        self.assertEqual(self.agent("advisor"), "model=opus effort=high")
+
+    def test_bad_advisor_config_refused(self):
+        cases = {
+            "absent": (lambda c: c.pop("advisor"), "advisor must be {tier, effort, gate_failures}"),
+            "wrong shape": (lambda c: c.update(advisor={"tier": "strong", "effort": "high"}),
+                            "advisor must be {tier, effort, gate_failures}"),
+            "unknown tier": (lambda c: c["advisor"].update(tier="gpt"), "advisor.tier 'gpt'"),
+            "unknown effort": (lambda c: c["advisor"].update(effort="huge"), "advisor.effort 'huge'"),
+            "zero": (lambda c: c["advisor"].update(gate_failures=0), "advisor.gate_failures"),
+            "string": (lambda c: c["advisor"].update(gate_failures="2"), "advisor.gate_failures"),
+            "bool": (lambda c: c["advisor"].update(gate_failures=True), "advisor.gate_failures"),
+        }
+        path = self.project.repo / "factory" / "config.json"
+        shipped = path.read_text()
+        for name, (change, message) in cases.items():
+            with self.subTest(name):
+                path.write_text(shipped)
+                self.edit_config(change)
+                with self.assertRaises(self.job.Refused) as ctx:
+                    self.agent("advisor")
+                self.assertIn(message, str(ctx.exception))
+
     def test_missing_tier_exits_naming_the_key(self):
         self.edit_config(lambda c: c["runtimes"]["claude"]["tiers"].pop("strong"))
         res = subprocess.run([str(self.project.repo / "factory" / "bin" / "job"), "agent", self.job_id, "intake"],
