@@ -260,6 +260,7 @@ class IsolationTest(unittest.TestCase):
 
     def test_page_is_phone_friendly_and_hunks_are_keyboard_reachable(self):
         text = render()
+        self.assertIn("h1 { font-size: 20px; margin: 0 0 4px; font-family: var(--mono); overflow-wrap: anywhere; }", text)
         self.assertIn('<meta name="viewport" content="width=device-width, initial-scale=1">', text)
         self.assertIn('id="file-1-hunk-1" tabindex="0" role="region" aria-label="Hunk 1 of src/app.py"', text)
 
