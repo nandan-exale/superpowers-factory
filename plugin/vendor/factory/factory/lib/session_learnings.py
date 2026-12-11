@@ -6,7 +6,9 @@ Nothing here calls a model or the network. State lives in the gitignored factory
 
 import fcntl
 import json
+import os
 import re
+import tempfile
 from collections import namedtuple
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -55,7 +57,9 @@ def user_texts(lines):
             entry = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(entry, dict) or entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
+        if not isinstance(entry, dict) or entry.get("type") != "user":
+            continue
+        if any(entry.get(flag) for flag in ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")):
             continue
         message = entry.get("message")
         if not isinstance(message, dict) or message.get("role") != "user":
@@ -123,27 +127,42 @@ def agent_file(top):
 
 
 def state_dir(top):
-    return Path(top) / "factory" / "jobs" / "session-learnings"
+    """The folder holding the state files. A repo can commit symlinks under the gitignored factory/jobs with
+    `git add -f`, so a symlink on the way to it or inside it is refused: writes would land outside the repo."""
+    top = Path(top)
+    folder = top / "factory" / "jobs" / "session-learnings"
+    for path in (top / "factory", top / "factory" / "jobs", folder, *folder.rglob("*")):
+        if path.is_symlink():
+            raise LearningsError(f"{path} is a symlink; refusing to read or write session learnings through it")
+    return folder
 
 
 @contextmanager
 def locked(top):
     folder = state_dir(top)
     folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / ".lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    fd = os.open(folder / ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         yield
+    finally:
+        os.close(fd)
 
 
 def write_atomic(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")  # never opens an existing path
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def read_lines(path):
-    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
 
 def read_pending(top):
@@ -155,12 +174,12 @@ def read_pending(top):
     return entries
 
 
-def format_entry(entry):
-    return f"- {entry.bullet} (session {entry.session}, {entry.date})"
+def render(entry):
+    return f"{entry.bullet} (session {entry.session}, {entry.date})"
 
 
 def write_pending(top, entries):
-    text = PENDING_HEADER + "".join(format_entry(e) + "\n" for e in entries)
+    text = PENDING_HEADER + "".join(f"- {render(e)}\n" for e in entries)
     write_atomic(state_dir(top) / "pending.md", text)
 
 
@@ -200,7 +219,7 @@ def propose(top, session_id, bullets):
 
 
 def listing(top):
-    return [f"{n}. {format_entry(e)[2:]}" for n, e in enumerate(read_pending(top), 1)]
+    return [f"{n}. {render(e)}" for n, e in enumerate(read_pending(top), 1)]
 
 
 def pick(entries, numbers):
@@ -236,6 +255,8 @@ def accept(top, numbers):
         entries = read_pending(top)
         chosen = pick(entries, numbers)
         path = agent_file(top)
+        if path.exists() and not path.is_file():
+            raise LearningsError(f"{path.name} is not a regular file")
         text = path.read_text(encoding="utf-8") if path.exists() else ""
         seen = {key(line) for line in text.splitlines()}
         new = []

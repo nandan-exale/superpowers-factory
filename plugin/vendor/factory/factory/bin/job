@@ -850,7 +850,7 @@ def cmd_learnings(args):
         print("\n".join(lines) if lines else "LEARNINGS: none pending")
         return
     action, numbers = args[0], args[1:]
-    if action not in {"accept", "reject"} or not numbers or not all(n.isdigit() for n in numbers):
+    if action not in {"accept", "reject"} or not numbers or not all(n.isascii() and n.isdigit() for n in numbers):
         die("usage: job learnings [accept|reject <n>...]")
     try:
         bullets = getattr(session_learnings, action)(REPO, [int(n) for n in numbers])
