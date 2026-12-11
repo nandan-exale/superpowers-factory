@@ -35,6 +35,7 @@ factory/agents/reviewer-ux.md
 factory/agents/reviewer-ui.md
 factory/agents/approver.md
 factory/agents/learner.md
+factory/agents/advisor.md
 factory/config.json
 factory/checks.sh
 factory/bin/job

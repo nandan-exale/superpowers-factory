@@ -66,6 +66,7 @@ class Pipeline:
         self.ready = set()       # jobs whose worktree this run has ensured
         self.daily = False       # the daily budget stopped this run
         self.learn_files = []
+        self.pending = {}        # job_id: the builder's prompt text, held while the advisor writes advice.md
 
     # ---- helpers -------------------------------------------------------------
 
@@ -134,6 +135,15 @@ class Pipeline:
             if session:
                 return [replace(spawn, prompt=prompts.refused(why), resume=session, fresh_prompt=prompt)]
         return [replace(spawn, prompt=prompt, resume=None, fresh_prompt=None)]
+
+    def failed_rounds(self, job_id):
+        """The build rounds whose gate failed, in order: round-<N>/checks.md says GATE: FAIL."""
+        rounds = []
+        for path in self.folder(job_id).glob("round-*/checks.md"):
+            n = path.parent.name.removeprefix("round-")
+            if n.isdigit() and header_field(path, "GATE") == "FAIL":
+                rounds.append(int(n))
+        return sorted(rounds)
 
     def pr_feedback(self, job_id):
         line = self.run("pr-feedback", job_id).strip().splitlines()[-1:] or [""]
@@ -252,6 +262,13 @@ class Pipeline:
         if not self.next_round(job_id):
             return []
         why = " ".join([prompts.gate_failed(prev), *([prompts.pr_comments(files)] if files else [])])
+        rule = self.cfg.get("advisor")
+        failed = self.failed_rounds(job_id) if rule else []
+        if rule and len(failed) >= rule["gate_failures"] and not (self.folder(job_id) / "advice.md").exists():
+            job = self.cli.state(job_id)
+            self.pending[job_id] = why
+            return [self.make(job_id, "advisor", prompts.advise(self.head(job), failed), job["worktree"],
+                              ("advice.md",))]
         return self.builder(job_id, why)
 
     def merge(self, job_id):
@@ -304,7 +321,8 @@ class Pipeline:
         if role.startswith("reviewer-"):
             return self.after_reviews(job_id, dones)
         handler = {"intake": self.after_intake, "spec-writer": self.after_spec,
-                   "builder": self.after_builder, "approver": self.after_approver}[role]
+                   "builder": self.after_builder, "approver": self.after_approver,
+                   "advisor": self.after_advisor}[role]
         return handler(job_id, dones[0])
 
     def after_intake(self, job_id, done):
@@ -356,6 +374,16 @@ class Pipeline:
         except Refused as e:
             return self.again(done.spawn, str(e))
         return self.gate(job_id) if moved else []
+
+    def after_advisor(self, job_id, done):
+        path = self.folder(job_id) / "advice.md"
+        text = path.read_text() if path.exists() else ""
+        if not text.strip():
+            return self.again(done.spawn, "advice.md is missing or empty; write it to the job folder.")
+        why = self.pending.pop(job_id, None)
+        if why is None:
+            why = prompts.gate_failed(self.cli.state(job_id)["round"] - 1)
+        return self.builder(job_id, f"{why} {prompts.advised(text)}")
 
     def after_reviews(self, job_id, dones):
         self.run("sync", job_id)

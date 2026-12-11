@@ -53,6 +53,15 @@ def gate_failed(prev):
     return f"The gate failed: read round-{prev}/checks.md and checks.log, fix it, push, and update build.md."
 
 
+def advise(head, rounds):
+    names = ", ".join(str(r) for r in rounds)
+    return f"{head} The gate failed in rounds {names}. Write advice.md for the next builder round."
+
+
+def advised(text):
+    return f"An advisor reviewed the failed gates and gave this advice for this round:\n\n{text.strip()}"
+
+
 def changes(prev, n):
     return (f"Round {prev} reviews are in round-{prev}/. Address every VERDICT: CHANGES, push, "
             f"and update build.md for round {n}.")

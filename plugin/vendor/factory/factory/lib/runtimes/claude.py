@@ -20,6 +20,7 @@ TOOLS = {
     "builder": "Read,Grep,Glob,Bash,Edit,Write,Skill",
     "approver": "Read,Grep,Glob,Bash,Write",
     "learner": "Read,Grep,Glob,Write,Skill",
+    "advisor": "Read,Grep,Glob,Bash,Write",
 }
 REVIEWER_TOOLS = "Read,Grep,Glob,Bash,Write"
 
