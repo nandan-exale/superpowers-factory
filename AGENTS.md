@@ -5,58 +5,35 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
 
 ## Map
 
-- `plugin/`: everything users install, and the folder submitted to Anthropic's
-  directory. Development files (`tests/`, `scripts/`, `docs/`) stay outside it;
-  `scripts/check`'s `plugin-folder` check enforces that.
-- `plugin/skills/factory-install`, `plugin/skills/factory-handoff`, `plugin/skills/factory-review`: this plugin's skills.
-- `plugin/.cursor-plugin/plugin.json`: the Cursor manifest (skills only, no hook). Its name,
-  version and license must equal the Claude manifest's; `scripts/check`'s `cursor-manifest`
-  validates it against `scripts/schemas/cursor/plugin.schema.json` (Cursor's schema, vendored
-  unmodified; `SOURCE` beside it) using `scripts/jsonschema_lite.py`.
-- `plugin/vendor/factory/`: the vendored factory, with edits. `factory/bin/job` is the
-  job state machine; `factory/config.json` holds models, efforts and routing;
-  `factory/bin/orchestrate` (with `factory/lib/orchestrator/`) is the
-  orchestrator and `.claude/skills/factory` its entry point;
-  `factory/lib/runtimes/` holds the agent CLI adapters (`claude`, `codex`,
-  `opencode`, `copilot`, `cursor`); `factory/agents/` the agents;
-  `factory/lib/secretscan.py` holds the secret rules and scanner, and
-  `factory/lib/reporting.py` the report and digest, which `factory/bin/job` calls with
-  its helpers passed in; `plugin/vendor/factory/factory/lib/review_page.py` renders the escalated-job
-  review page (`review.html`), pure, from data `factory/bin/job` gathers.
-- `tests/fixtures/runtimes/`: each CLI's output, recorded by hand from the real
-  CLI (6b plan, Task 1); the adapter tests replay it.
-- `tests/`: stdlib `unittest`. `tests/factory_project.py` builds a throwaway
-  project with a bare origin.
-- `scripts/check`: every repo rule. The Stop hook is the installed factory's
-  `factory/bin/stop-hook`, which runs `factory/checks.sh` (= `scripts/check`).
-  `scripts/check` skips the unit tests for docs-only Stop-hook runs (the hook
-  sets `FACTORY_CHECKS_CONTEXT` and `FACTORY_CHANGED_PATHS`); the gate never does.
-- `factory/`, `factory/agents/`, `.claude/skills/factory/`: the factory
-  **installed** in this repo to build it (see "Software factory" below). Not the
-  source: change `plugin/vendor/factory/` instead. The installed copy changes only
-  through `/factory-update`, by a human.
-- `scripts/known-hashes`: writes `plugin/vendor/known-hashes.json`, every hash each
-  vendored file has had, so `/factory-update` recognises unedited old copies.
-  `--check` (run by `scripts/check`) fails when a current version is missing.
-- `scripts/release`: bumps the version, writes `CHANGELOG.md`, commits and tags.
-- `scripts/e2e`, `scripts/eval`: maintainer tools that spend real money, run by
-  hand and never in CI. `scripts/e2e` runs the scenarios in `tests/e2e/` on a
-  sandbox repo; `scripts/eval` runs agent prompts against `tests/evals/` and
-  compares with `tests/evals/baseline.json`. Their unit tests fake `claude` and `gh`.
-- `plugin/tools/factory-handoff-check`: the handoff skill's read-only pre-filing checks
-  (`<spec> <plan>`); tested by `tests/test_handoff_check.py`.
-- `plugin/tools/factory-review-diff`: the `/factory-review` skill's read-only helper
-  (`<pr|branch>`): saves the diff and description to a temp folder; tested by
-  `tests/test_review_diff.py`. `plugin/agents/factory-review-lens.md` is the
-  read-only subagent (Read, Grep, Glob) that runs one reviewer lens on it.
-- `plugin/hooks/factory-learn.py`: the Stop hook that proposes AGENTS.md bullets from interactive sessions
-  into `factory/jobs/session-learnings/pending.md`. It loads the plugin's own copy of
-  `plugin/vendor/factory/factory/lib/session_learnings.py` (extraction, pending files, accept and
-  reject, also behind `factory/bin/job learnings`), never project code.
-- `plugin/tools/factory-uninstall-settings`: removes only the factory's Stop hook from a
-  project's `.claude/settings.json`; `plugin/skills/factory-uninstall/` is the
-  `/factory-uninstall` skill that uses it.
+Add new entries as a single-line bullet, in alphabetical order by the bullet's first path.
+
 - `docs/superpowers/specs`, `docs/superpowers/plans`: approved designs and plans.
+- `factory/`, `factory/agents/`, `.claude/skills/factory/`: the factory **installed** in this repo to build it (see "Software factory" below). Not the source: change `plugin/vendor/factory/` instead. The installed copy changes only through `/factory-update`, by a human.
+- `plugin/`: everything users install, and the folder submitted to Anthropic's directory. Development files (`tests/`, `scripts/`, `docs/`) stay outside it; `scripts/check`'s `plugin-folder` check enforces that.
+- `plugin/.cursor-plugin/plugin.json`: the Cursor manifest (skills only, no hook). Its name, version and license must equal the Claude manifest's; `scripts/check`'s `cursor-manifest` validates it against `scripts/schemas/cursor/plugin.schema.json` (Cursor's schema, vendored unmodified; `SOURCE` beside it) using `scripts/jsonschema_lite.py`.
+- `plugin/agents/factory-review-lens.md`: the read-only subagent (Read, Grep, Glob) that runs one reviewer lens on the diff `plugin/tools/factory-review-diff` saves.
+- `plugin/hooks/factory-learn.py`: the Stop hook that proposes AGENTS.md bullets from interactive sessions into `factory/jobs/session-learnings/pending.md`. It loads the plugin's own copy of `plugin/vendor/factory/factory/lib/session_learnings.py` (extraction, pending files, accept and reject, also behind `factory/bin/job learnings`), never project code.
+- `plugin/skills/factory-handoff`: one of this plugin's skills.
+- `plugin/skills/factory-install`: one of this plugin's skills.
+- `plugin/skills/factory-review`: one of this plugin's skills.
+- `plugin/tools/factory-handoff-check`: the handoff skill's read-only pre-filing checks (`<spec> <plan>`); tested by `tests/test_handoff_check.py`.
+- `plugin/tools/factory-review-diff`: the `/factory-review` skill's read-only helper (`<pr|branch>`): saves the diff and description to a temp folder; tested by `tests/test_review_diff.py`.
+- `plugin/tools/factory-uninstall-settings`: removes only the factory's Stop hook from a project's `.claude/settings.json`; `plugin/skills/factory-uninstall/` is the `/factory-uninstall` skill that uses it.
+- `plugin/vendor/factory/`: the vendored factory, with edits.
+- `plugin/vendor/factory/factory/agents/`: the vendored factory's agents.
+- `plugin/vendor/factory/factory/bin/job`: the job state machine.
+- `plugin/vendor/factory/factory/bin/orchestrate` (with `plugin/vendor/factory/factory/lib/orchestrator/`): the orchestrator; `plugin/vendor/factory/.claude/skills/factory` is its entry point.
+- `plugin/vendor/factory/factory/config.json`: holds models, efforts and routing.
+- `plugin/vendor/factory/factory/lib/reporting.py`: the report and digest, which `plugin/vendor/factory/factory/bin/job` calls with its helpers passed in.
+- `plugin/vendor/factory/factory/lib/review_page.py`: renders the escalated-job review page (`review.html`), pure, from data `plugin/vendor/factory/factory/bin/job` gathers.
+- `plugin/vendor/factory/factory/lib/runtimes/`: holds the agent CLI adapters (`claude`, `codex`, `opencode`, `copilot`, `cursor`).
+- `plugin/vendor/factory/factory/lib/secretscan.py`: holds the secret rules and scanner.
+- `scripts/check`: every repo rule. The Stop hook is the installed factory's `factory/bin/stop-hook`, which runs `factory/checks.sh` (= `scripts/check`). `scripts/check` skips the unit tests for docs-only Stop-hook runs (the hook sets `FACTORY_CHECKS_CONTEXT` and `FACTORY_CHANGED_PATHS`); the gate never does.
+- `scripts/e2e`, `scripts/eval`: maintainer tools that spend real money, run by hand and never in CI. `scripts/e2e` runs the scenarios in `tests/e2e/` on a sandbox repo; `scripts/eval` runs agent prompts against `tests/evals/` and compares with `tests/evals/baseline.json`. Their unit tests fake `claude` and `gh`.
+- `scripts/known-hashes`: writes `plugin/vendor/known-hashes.json`, every hash each vendored file has had, so `/factory-update` recognises unedited old copies. `--check` (run by `scripts/check`) fails when a current version is missing.
+- `scripts/release`: bumps the version, writes `CHANGELOG.md`, commits and tags.
+- `tests/`: stdlib `unittest`. `tests/factory_project.py` builds a throwaway project with a bare origin.
+- `tests/fixtures/runtimes/`: each CLI's output, recorded by hand from the real CLI (6b plan, Task 1); the adapter tests replay it.
 
 ## Invariants
 
