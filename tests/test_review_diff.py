@@ -210,6 +210,22 @@ class ReviewDiffTest(unittest.TestCase):
         self.assert_fails(res, facts)
         self.assertIn("no changes against main", res.stderr)
 
+    def test_base_that_is_a_refspec_is_refused_before_fetching(self):
+        config = self.repo / "factory" / "config.json"
+        data = json.loads(config.read_text())
+        data["base_branch"] = "main:refs/heads/x"
+        config.write_text(json.dumps(data))
+        res, facts = self.run_helper("feature")
+        self.assert_fails(res, facts)
+        self.assertIn("base_branch", res.stderr)
+        self.assertEqual([c for c in self.calls("git") if c[1] == "fetch"], [])
+
+    def test_files_are_listed_when_git_is_configured_without_prefixes(self):
+        self.make_branch()
+        git(self.repo, "config", "diff.noprefix", "true")
+        res, facts = self.run_helper("feature")
+        self.assertEqual(facts["file"], ["feature.txt"])
+
     def test_pr_with_empty_diff(self):
         res, facts = self.run_helper("5", FAKE_PR_DIFF="")
         self.assert_fails(res, facts)

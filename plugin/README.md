@@ -662,7 +662,7 @@ pull request with `gh pr view` and `gh pr diff`, or, for a branch, runs `git
 fetch` of the base branch and `git diff` and `git log` against it. It writes
 the diff and description to a temp folder, which the skill deletes when it is
 done. Read-only subagents with only Read, Grep and Glob apply the reviewer
-checklists in `factory/agents/`. It posts nothing to GitHub and changes no
+checklists in `factory/agents/` (the copies in your checked-out branch, so a branch that edits them is reviewed with its own version). It posts nothing to GitHub and changes no
 branch or file in your project.
 
 **When the factory runs a job.** `factory/bin/orchestrate` starts your agent

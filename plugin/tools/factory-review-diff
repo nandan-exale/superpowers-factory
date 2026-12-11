@@ -101,6 +101,9 @@ def pr_diff(ref):
 
 def branch_diff(branch, base):
     """(target, base, about, diff) of a branch against origin/<base>, or an error message."""
+    # A base such as main:refs/heads/x would make the fetch write a local ref.
+    if run("git", "check-ref-format", "--branch", base)[0] != 0:
+        return f"base_branch {base!r} in factory/config.json isn't a branch name"
     code, _, err = run("git", "fetch", "--no-tags", "origin", base)
     if code != 0:
         return f"git fetch origin {base} failed: {one_line(err)}"
@@ -111,7 +114,7 @@ def branch_diff(branch, base):
     else:
         return f"no branch {branch} here or on origin"
     base_ref = f"origin/{base}"
-    code, diff, err = run("git", "diff", "--no-ext-diff", f"{base_ref}...{head}")
+    code, diff, err = run("git", "diff", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{base_ref}...{head}")
     if code != 0:
         return f"git diff failed: {one_line(err)}"
     code, log, err = run("git", "log", "--reverse", "--format=commit %h%n%n%B", f"{base_ref}..{head}")
