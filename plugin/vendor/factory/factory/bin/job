@@ -904,14 +904,15 @@ def cmd_learn_file(tag):
 
 def cmd_learnings(args):
     """List the pending session learnings, or accept or reject some by their numbers in that list."""
-    if not args:
-        lines = session_learnings.listing(REPO)
-        print("\n".join(lines) if lines else "LEARNINGS: none pending")
-        return
-    action, numbers = args[0], args[1:]
-    if action not in {"accept", "reject"} or not numbers or not all(n.isascii() and n.isdigit() for n in numbers):
+    action, numbers = (args[0], args[1:]) if args else (None, [])
+    if args and (action not in {"accept", "reject"} or not numbers
+                 or not all(n.isascii() and n.isdigit() for n in numbers)):
         die("usage: job learnings [accept|reject <n>...]")
     try:
+        if not args:
+            lines = session_learnings.listing(REPO)
+            print("\n".join(lines) if lines else "LEARNINGS: none pending")
+            return
         bullets = getattr(session_learnings, action)(REPO, [int(n) for n in numbers])
     except session_learnings.LearningsError as e:
         die(str(e))
