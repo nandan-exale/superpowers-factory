@@ -17,11 +17,11 @@ class ShippedEvalsTest(unittest.TestCase):
     def test_every_case_is_valid_and_its_agent_resolves(self):
         cases = self.ev.load_cases(self.ev.EVALS)
         self.assertEqual(sorted(f"{a}/{c}" for a, c, _ in cases), [
-            "approver/disagreeing-reviews", "intake/accept", "intake/needs-info",
+            "approver/disagreeing-reviews", "intake/accept", "intake/accept-bug", "intake/needs-info",
             "intake/needs-info-previously-rejected", "intake/reject", "intake/reject-already-implemented",
             "learner/none", "reviewer-code/clean", "reviewer-code/deleted-test", "reviewer-code/off-by-one",
             "reviewer-code/scope-creep", "reviewer-code/smell-only",
-            "reviewer-security/hardcoded-key"])
+            "reviewer-security/hardcoded-key", "spec-writer/bug-reproduction"])
         for agent, _, _ in cases:
             self.ev.agent_prompt(agent)
             self.ev.model_for(agent, self.cfg)
