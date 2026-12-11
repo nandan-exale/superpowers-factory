@@ -9,6 +9,10 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   directory. Development files (`tests/`, `scripts/`, `docs/`) stay outside it;
   `scripts/check`'s `plugin-folder` check enforces that.
 - `plugin/skills/factory-install`, `plugin/skills/factory-handoff`: this plugin's skills.
+- `plugin/.cursor-plugin/plugin.json`: the Cursor manifest (skills only, no hook). Its name,
+  version and license must equal the Claude manifest's; `scripts/check`'s `cursor-manifest`
+  validates it against `scripts/schemas/cursor/plugin.schema.json` (Cursor's schema, vendored
+  unmodified; `SOURCE` beside it) using `scripts/jsonschema_lite.py`.
 - `plugin/vendor/factory/`: the vendored factory, with edits. `factory/bin/job` is the
   job state machine; `factory/config.json` holds models, efforts and routing;
   `factory/bin/orchestrate` (with `factory/lib/orchestrator/`) is the
@@ -76,8 +80,8 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   fails until you do).
 - Changed an agent prompt? Say in the PR whether you ran `scripts/eval`, and
   commit a baseline change only with the run that produced it.
-- Releasing: `scripts/release X.Y.Z` on a clean `main`. It bumps both
-  manifests, refreshes the known hashes, adds a CHANGELOG section from the
+- Releasing: `scripts/release X.Y.Z` on a clean `main`. It bumps all three
+  manifests (Claude, Cursor, marketplace), refreshes the known hashes, adds a CHANGELOG section from the
   commit subjects since the last `v*` tag, runs `scripts/check`, commits and
   tags. It never pushes; it prints the push command.
 
