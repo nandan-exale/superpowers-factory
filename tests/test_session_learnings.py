@@ -343,7 +343,8 @@ class SymlinkTest(HookCase):
                 for args in (["reject", "1"], ["accept", "1"], []):
                     res = self.job(*args)
                     self.assertNotEqual(res.returncode, 0)
-                    self.assertIn("symlink", res.stderr)
+                    self.assertRegex(res.stderr, r"^job: .*symlink")
+                    self.assertNotIn("Traceback", res.stderr)
                 self.untouched()
                 self.assertEqual((self.folder / "pending.md").read_bytes(), pending)
                 path.unlink()
