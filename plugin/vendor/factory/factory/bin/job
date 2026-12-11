@@ -66,6 +66,7 @@ MARKER = "<!-- factory -->"
 
 sys.path.insert(0, str(FACTORY / "lib"))
 import reporting  # noqa: E402  (factory/lib/reporting.py: report and digest)
+import review_page  # noqa: E402  (factory/lib/review_page.py: the escalated job's review page)
 import runtimes  # noqa: E402  (factory/lib/runtimes: each CLI's CAPS)
 import secretscan  # noqa: E402  (factory/lib/secretscan.py: secret rules)
 
@@ -1651,6 +1652,50 @@ def publish_evidence(job):
     return path
 
 
+def drop_review_page(job):
+    (job_dir(job["id"]) / "review.html").unlink(missing_ok=True)
+    job.pop("review_page", None)
+
+
+def write_review_page(job):
+    """Write review.html for a job that is moving to needs-human. Best effort: a failure is recorded
+    in the job and never blocks the move. A job with no worktree gets no page and no error."""
+    worktree = Path(job["worktree"])
+    if not worktree.is_dir():
+        drop_review_page(job)
+        job.pop("review_page_error", None)
+        return
+    try:
+        drop_review_page(job)
+        # A plain folder inside the main checkout would otherwise diff the main checkout.
+        require((worktree / ".git").exists(), f"{job['worktree']} isn't a git checkout")
+        if secret_hits(job["worktree"]):
+            job["review_page_error"] = "possible secret in the diff; page not written"
+            return
+        cmd = ["git", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames",
+               f"origin/{BASE}...HEAD"]
+        res = subprocess.run(cmd, cwd=worktree, capture_output=True)
+        if res.returncode != 0:
+            raise Refused(f"`{' '.join(cmd)}` failed: {res.stderr.decode(errors='replace').strip()}")
+        d = job_dir(job["id"])
+        decision = d / "decision.md"
+        reason = section(decision, "Why") if decision.exists() else None
+        found = []
+        for path in sorted(round_dir(job).glob("review-*.md")) if job["round"] else []:
+            for text in findings(path):
+                tag, rest = parse_finding(text)
+                found.append({"reviewer": path.stem[len("review-"):], "tag": tag, "text": rest})
+        page = review_page.render_page(job["id"], job["issue"], job["title"], job["pr"], reason,
+                                       res.stdout.decode(errors="replace"), found)
+        (d / "review.html").write_text(page, encoding="utf-8")
+        job["review_page"] = f"factory/jobs/{job['id']}/review.html"
+        job.pop("review_page_error", None)
+    except (Refused, OSError, ValueError) as e:
+        drop_review_page(job)
+        job["review_page_error"] = str(e)
+        print(f"job: review page not written: {e}", file=sys.stderr)
+
+
 # ---- Notifications ---------------------------------------------------------
 
 NOTIFY_TIMEOUT = 30  # seconds
@@ -1734,6 +1779,7 @@ def stop_for_budget(job, reason):
     notify_needs_human(job)
     job["stage"] = "needs-human"
     job["ended"] = now()
+    write_review_page(job)
     if job["pr"]:
         publish_evidence(job)
     return job
@@ -1745,6 +1791,7 @@ def stop_for_human(job, why):
     notify_needs_human(job)
     job["stage"] = "needs-human"
     job["ended"] = now()
+    write_review_page(job)
     if job["pr"]:
         publish_evidence(job)
     save(job)
@@ -1938,6 +1985,8 @@ def advance(job, stage):
         job.pop("ci_failed", None)
     job["stage"] = stage
     job["ended"] = now() if stage in TERMINAL | WAITING else None
+    if stage == "needs-human":
+        write_review_page(job)
     if stage in {"approve", "needs-human"} and job["pr"]:
         publish_evidence(job)
     return job
