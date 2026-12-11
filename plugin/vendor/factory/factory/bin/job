@@ -27,6 +27,7 @@ Usage:
   job evidence <job>             write evidence.md; make it the PR body if there is a PR
   job learn                      tags reviewers raised in `learning.threshold`+ jobs → evidence for the learner
   job learn-file <tag>           learner's proposal.md → a factory:learning issue (add `factory` to build it)
+  job learnings [accept|reject <n>...]  session learnings the Stop hook proposed: list them; accept → AGENTS.md; reject
   job summary [<job>...]         table of jobs: issue, stage, PR, cost, time
   job costs <job>                cost of the job's agents by model
   job report [--days N] [--json] [--write]   spend, throughput, what needs you, findings; --write → jobs/report.json
@@ -68,6 +69,7 @@ sys.path.insert(0, str(FACTORY / "lib"))
 import reporting  # noqa: E402  (factory/lib/reporting.py: report and digest)
 import runtimes  # noqa: E402  (factory/lib/runtimes: each CLI's CAPS)
 import secretscan  # noqa: E402  (factory/lib/secretscan.py: secret rules)
+import session_learnings  # noqa: E402  (factory/lib/session_learnings.py: pending session learnings)
 
 TRANSITIONS = {
     "intake": {"needs-info", "rejected", "spec", "needs-human"},
@@ -898,6 +900,24 @@ def cmd_learn_file(tag):
     state[tag] = {"issue": number, "filed": now()}
     save_learn_state(state)
     print(f"LEARN-FILE: {tag} #{number}")
+
+
+def cmd_learnings(args):
+    """List the pending session learnings, or accept or reject some by their numbers in that list."""
+    action, numbers = (args[0], args[1:]) if args else (None, [])
+    if args and (action not in {"accept", "reject"} or not numbers
+                 or not all(n.isascii() and n.isdigit() for n in numbers)):
+        die("usage: job learnings [accept|reject <n>...]")
+    try:
+        if not args:
+            lines = session_learnings.listing(REPO)
+            print("\n".join(lines) if lines else "LEARNINGS: none pending")
+            return
+        bullets = getattr(session_learnings, action)(REPO, [int(n) for n in numbers])
+    except session_learnings.LearningsError as e:
+        die(str(e))
+    for bullet in bullets:
+        print(f"{action.upper()}ED: {bullet}")
 
 
 def cmd_agent_learner(tag):
@@ -2587,6 +2607,8 @@ def main(argv):
             cmd_learn_file(args[0])
         elif cmd == "learn" and not args:
             cmd_learn()
+        elif cmd == "learnings":
+            cmd_learnings(args)
         elif cmd == "summary":
             cmd_summary(args)
         elif cmd == "costs" and len(args) == 1:

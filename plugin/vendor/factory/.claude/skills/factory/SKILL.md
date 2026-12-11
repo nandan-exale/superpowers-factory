@@ -59,6 +59,7 @@ through the scripts. `factory/jobs/` is gitignored runtime state.
 <repo>/factory/bin/route                       risk + surfaces → every agent's model and effort
 <repo>/factory/bin/orchestrate                 runs the pipeline; every agent is its own `claude` process
 <repo>/factory/agents/<role>.md                each agent's prompt
+<repo>/factory/jobs/session-learnings/pending.md        bullets the Stop hook proposed from interactive sessions
 <repo>/factory/jobs/<job-id>/job.json          the job's state; the dashboard reads it
 <repo>/factory/jobs/<job-id>/issue.md          the issue, quoted as data
 <repo>/factory/jobs/<job-id>/intake.md         intake's decision, scope, risk, surfaces
@@ -152,6 +153,14 @@ new feature, ask.
   `factory/bin/orchestrate run <n>` as under **/factory run <n>**.
 - **Resuming the queue** after a pause: only when the user asks, run
   `factory/bin/job resume` and show its `RESUME:` line.
+- **Pending learnings** (the user asks to review what sessions taught): run
+  `factory/bin/job learnings` and show the numbered list. Ask accept or reject
+  for each bullet, decide them all, then run
+  `factory/bin/job learnings accept <n>...` and/or
+  `factory/bin/job learnings reject <n>...` with the numbers from that same
+  listing, and show the `ACCEPTED:` and `REJECTED:` lines. Never edit
+  `AGENTS.md` or the pending file by hand, and never accept a bullet the user
+  didn't accept.
 - **A new feature**: create the issue, then run
   `factory/bin/orchestrate run <n>` as under **/factory run <n>** with the
   new number:

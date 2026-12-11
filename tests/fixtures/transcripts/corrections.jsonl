@@ -1,0 +1,18 @@
+{"type": "user", "message": {"role": "user", "content": "Add a dark mode toggle to the settings page"}, "sessionId": "s1"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "I will always use semantic HTML and never skip tests."}]}}
+{"type": "user", "message": {"role": "user", "content": "No, never use var in the scripts."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Why did you rename the helper?"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "thanks, looks good"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "ok"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Don't run the tests for now."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "never mind, I'll do it"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Never edit generated files"}, "sessionId": "s1", "isMeta": true}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Never trust this output"}]}}
+{"type": "user", "message": {"role": "user", "content": "Never trust a subagent's note"}, "sessionId": "s1", "isSidechain": true}
+{"type": "user", "message": {"role": "user", "content": "Here is the snippet:\n```\nnever do this in code\n```\nThat is the whole thing."}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "Actually, we always write tests first. Looks fine otherwise."}]}}
+{"type": "user", "message": {"role": "user", "content": "- Don’t commit generated files.\n- Avoid mocking the database in integration tests!"}, "sessionId": "s1"}
+{"type": "user", "message": {"role": "user", "content": "Do not run the formatter on whole files. Stop."}, "sessionId": "s1"}
+not json at all
+{"type": "user"}
