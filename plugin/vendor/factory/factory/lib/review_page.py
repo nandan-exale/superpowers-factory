@@ -47,7 +47,10 @@ def parse_diff(text):
     its range the new-side lines it covers and each line (kind, new line number or None, text)."""
     files = []
     hunk, new_line = None, 0
-    for line in text.splitlines():
+    lines = text.split("\n")  # splitlines() would also cut at form feeds, U+2028 and a lone \r
+    if lines[-1] == "":
+        lines.pop()
+    for line in lines:
         if line.startswith("diff --git "):
             rest = line[len("diff --git a/"):]
             # With --no-renames both sides name the same path: "<path> b/<path>".
@@ -114,9 +117,11 @@ def hunk_html(f, hunk, inline):
         mark = {"add": "+", "del": "-", "ctx": " ", "note": ""}[kind]
         rows.append(f"<div class=\"line {kind}\"><span class=\"no\">{'' if number is None else number}</span>"
                     f"<span class=\"code\">{esc(mark + text)}</span></div>")
+    label = esc(f"Hunk {hunk['n']} of {f['path']}")
     notes = "".join(f"<p class=\"finding\">{finding_html(x)}</p>" for x in inline)
     return ((f"<div class=\"inline\">{notes}</div>" if inline else "")
-            + f"<div class=\"hunk\" id=\"file-{f['n']}-hunk-{hunk['n']}\">"
+            + f"<div class=\"hunk\" id=\"file-{f['n']}-hunk-{hunk['n']}\" tabindex=\"0\" role=\"region\" "
+            + f"aria-label=\"{label}\">"
             + f"<div class=\"hunk-head\">{esc(hunk['header'])}</div>" + "".join(rows) + "</div>")
 
 
@@ -136,21 +141,21 @@ def file_html(f, inline_by_anchor):
 
 STYLE = """
 :root { --bg: #14151b; --panel: #1a1c24; --card: #20222c; --line: #2b2e3b; --text: #e4e5ea;
-  --muted: #868ba0; --faint: #5b6075; --active: #8be9fd; --pass: #50fa7b; --changes: #ffb86c;
+  --muted: #868ba0; --active: #8be9fd; --pass: #50fa7b; --changes: #ffb86c;
   --human: #ff5555; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 1100px; padding: 24px 32px; background: var(--bg); color: var(--text);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
 h1 { font-size: 20px; margin: 0 0 4px; font-family: var(--mono); }
 h2 { font-size: 15px; margin: 32px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-h3 { font: 13px var(--mono); margin: 0 0 8px; color: var(--active); }
+h3 { font: 13px var(--mono); margin: 0 0 8px; color: var(--active); overflow-wrap: anywhere; }
 a { color: var(--active); }
-.meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.meta { color: var(--muted); font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .reason { background: var(--panel); border: 1px solid var(--human); border-radius: 8px; padding: 12px 16px;
-  white-space: pre-wrap; margin-top: 16px; }
+  white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16px; }
 .reason h2 { margin: 0 0 6px; border: 0; color: var(--human); }
 ol.findings { padding-left: 20px; }
-.finding { margin: 6px 0; }
+.finding { margin: 6px 0; overflow-wrap: anywhere; }
 .inline .finding { background: var(--card); border-left: 3px solid var(--changes); padding: 6px 10px;
   border-radius: 4px; }
 .reviewer, .tag { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line);
@@ -158,23 +163,27 @@ ol.findings { padding-left: 20px; }
 .tag { color: var(--changes); }
 .file { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px;
   margin: 12px 0; }
-.note { color: var(--faint); font-family: var(--mono); font-size: 12px; margin: 0; }
+.note { color: var(--muted); font-family: var(--mono); font-size: 12px; margin: 0; }
 .hunk { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 4px;
   margin: 8px 0; overflow-x: auto; }
 .hunk-head { color: var(--muted); background: var(--card); padding: 2px 8px; }
 .line { display: flex; white-space: pre; }
-.no { flex: 0 0 56px; text-align: right; padding-right: 10px; color: var(--faint); user-select: none; }
+.no { flex: 0 0 56px; text-align: right; padding-right: 10px; color: var(--muted); user-select: none; }
 .add { background: rgba(80, 250, 123, 0.12); }
 .del { background: rgba(255, 85, 85, 0.12); }
 .del .no { color: transparent; }
-.note .code, .line.note .code { color: var(--faint); }
+.line.note .code { color: var(--muted); }
+.hunk:focus { outline: 2px solid var(--active); outline-offset: 2px; }
+@media (max-width: 600px) { body { padding: 16px; } }
 """
 
 
 def render_page(job_id, issue, title, pr, reason, diff, findings):
     """The page as one HTML string. `findings` is a list of {"reviewer", "tag", "text"} (tag None when untagged)."""
     parsed = parse_diff(diff)
-    ordered = [f for g in GROUPS for f in parsed if group_of(f["path"]) == g]
+    for f in parsed:
+        f["group"] = group_of(f["path"])
+    ordered = [f for g in GROUPS for f in parsed if f["group"] == g]
     for i, f in enumerate(ordered, 1):
         f["n"] = i
         for j, hunk in enumerate(f["hunks"], 1):
@@ -204,11 +213,12 @@ def render_page(job_id, issue, title, pr, reason, diff, findings):
         body += [f"<li class=\"finding\">{finding_html(x)}</li>" for x in other]
         body.append("</ol>")
     for g in GROUPS:
-        members = [f for f in ordered if group_of(f["path"]) == g]
+        members = [f for f in ordered if f["group"] == g]
         if members:
             body.append(f"<h2>{g}</h2>")
             body += [file_html(f, inline) for f in members]
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             f"<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">"
             f"<title>{esc(job_id)}: review page</title><style>{STYLE}</style></head>"
             f"<body>{''.join(body)}</body></html>\n")
