@@ -77,6 +77,11 @@
   .col.human h2 { color: var(--human); }
   .col.merged-col h2 { color: var(--merged); }
   .empty { color: var(--faint); font-size: 12px; padding: 4px 2px; }
+  .more {
+    display: block; width: 100%; margin: 0 0 10px; padding: 6px; border: 1px dashed var(--line);
+    border-radius: 8px; background: none; color: var(--muted); font-family: var(--mono); font-size: 11px; cursor: pointer;
+  }
+  .more:hover { color: var(--text); border-color: var(--muted); }
 
   /* Cards */
   .card {
@@ -94,6 +99,7 @@
                 0 8px 24px -12px color-mix(in srgb, var(--human) 60%, transparent);
   }
   .card.done { opacity: .72; }
+  .card.done .rounds { display: none; }
   .card.rejected .feature { text-decoration: line-through; text-decoration-color: var(--faint); }
   .flag.wait { color: var(--changes); }
   .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -239,6 +245,7 @@
   @media (max-width: 1100px) {
     .board { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 28px; }
     .col-head::after { display: none; }
+    .col.human { order: -1; }
   }
   @media (max-width: 640px) {
     header { padding: 20px 16px 4px; }
@@ -318,6 +325,8 @@ let openJobId = null
 let openPath = null
 let openText = null
 let paused = false
+let showAllDone = false
+const DONE_LIMIT = 6
 
 function money(v) { return v == null ? '-' : `$${Number(v).toFixed(2)}` }
 
@@ -456,14 +465,23 @@ async function render() {
     cards.get(COLUMNS.find((c) => c.stages.includes(job.stage))).push(card(job, rounds))
   }
   // Newest first within a column.
-  const html = COLUMNS.map((c) => `
+  const html = COLUMNS.map((c) => {
+    const list = cards.get(c).reverse()
+    const isDone = c.label === 'Done'
+    const limit = isDone && !showAllDone ? DONE_LIMIT : list.length
+    const toggle = isDone && list.length > DONE_LIMIT
+      ? `<button class="more" data-more type="button">${showAllDone ? 'Show fewer' : `Show ${list.length - DONE_LIMIT} older`}</button>`
+      : ''
+    return `
     <section class="col ${c.cls || ''}">
       <div class="col-head">
         <h2>${c.label}</h2><span class="who">${c.who}</span>
-        <span class="count">${cards.get(c).length || ''}</span>
+        <span class="count">${list.length || ''}</span>
       </div>
-      ${cards.get(c).reverse().join('') || '<div class="empty">—</div>'}
-    </section>`).join('')
+      ${list.slice(0, limit).join('') || '<div class="empty">—</div>'}
+      ${toggle}
+    </section>`
+  }).join('')
   try {
     const p = JSON.parse(await fetchText('jobs/paused.json'))
     problems.unshift(`Queue paused: ${p.reason} (since ${p.time}). Run factory/bin/job resume once it's fixed.`)
@@ -612,6 +630,11 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('a')) return
   const cardEl = e.target.closest('[data-job]')
   if (cardEl) return openDrawer(cardEl.dataset.job)
+  if (e.target.closest('[data-more]')) {
+    showAllDone = !showAllDone
+    lastRender = ''
+    return render()
+  }
   const fileEl = e.target.closest('[data-file]')
   if (fileEl) {
     openPath = fileEl.dataset.file
