@@ -211,6 +211,10 @@ class Pipeline:
             if synced is None:
                 return []
             why = " ".join(w for w in (synced, why) if w)
+        failed = job.get("ci_failed")
+        if failed and (self.folder(job_id) / failed).exists():
+            text = (self.folder(job_id) / failed).read_text()
+            why = " ".join(w for w in (why, prompts.ci_failed(failed, text)) if w)
         session = (job.get("sessions") or {}).get("builder")
         same_agent = prompts.build(self.head(job), n, port, why)
         # A fresh builder after round 1, or on a resume, must first find out how far the last one got.

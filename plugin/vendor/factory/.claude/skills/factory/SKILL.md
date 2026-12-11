@@ -35,7 +35,7 @@ spec-writer        → spec.md
 builder            → commits; the first push opens a draft PR "Closes #<n>"
 gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers spawned
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
-approver           → APPROVE: sync origin/<base>, gate, gh pr merge
+approver           → APPROVE: read the PR's checks (red → builder, pending → wait), sync origin/<base>, gate, gh pr merge
                      ESCALATE: PR ready, decision as PR comment, label factory:needs-human
 ```
 
