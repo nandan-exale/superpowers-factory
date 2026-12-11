@@ -88,6 +88,6 @@
     "**/poetry.lock", "**/uv.lock", "**/Cargo.toml", "**/Cargo.lock", "**/go.mod",
     "**/go.sum", "**/Gemfile", "**/Gemfile.lock", "Dockerfile", "**/*.tf"],
   "secret_scan": { "allow": ["**/*.test.*", "**/fixtures/**"] },
-  "watch": { "enabled": true, "max_minutes": 60, "ignore_workflows": [] },
+  "watch": { "enabled": true, "max_minutes": 60, "pr_max_minutes": 60, "ignore_workflows": [] },
   "ports": { "base": 5100, "step": 10 }
 }
