@@ -1457,6 +1457,7 @@ def sync(job):
         job["intake"] = {
             "decision": h.get("DECISION"),
             "rescoped": h.get("RESCOPED") == "yes",
+            "kind": "bug" if h.get("KIND") == "bug" else "feature",
             "risk": h.get("RISK"),
             "surfaces": [s.strip() for s in h.get("SURFACES", "").split(",")
                          if s.strip() and s.strip() != "none"],
