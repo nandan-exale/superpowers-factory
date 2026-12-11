@@ -12,14 +12,16 @@ MANIFEST = "factory/manifest.json"
 KNOWN_HASHES = PLUGIN / "vendor" / "known-hashes.json"
 SETTINGS = "factory/runner-settings.json"
 AGENTS = ("intake", "spec-writer", "builder", "reviewer-code",
-          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner")
+          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner", "advisor")
 LIB = ("factory/lib/runtimes/__init__.py", "factory/lib/runtimes/claude.py",
        "factory/lib/runtimes/codex.py", "factory/lib/runtimes/opencode.py",
        "factory/lib/runtimes/copilot.py", "factory/lib/runtimes/cursor.py",
        "factory/lib/orchestrator/__init__.py", "factory/lib/orchestrator/agents.py",
        "factory/lib/orchestrator/jobcli.py", "factory/lib/orchestrator/prompts.py",
        "factory/lib/orchestrator/readonly.py", "factory/lib/orchestrator/pipeline.py",
-       "factory/lib/orchestrator/loop.py", "factory/lib/secretscan.py", "factory/lib/reporting.py")
+       "factory/lib/orchestrator/loop.py", "factory/lib/secretscan.py", "factory/lib/reporting.py",
+       "factory/lib/review_page.py",
+       "factory/lib/session_learnings.py")
 FILES = (
     ".claude/skills/factory/SKILL.md",
     *(f"factory/agents/{name}.md" for name in AGENTS),
@@ -37,7 +39,7 @@ FILES = (
     "factory/dashboard.html",
 )
 # Paths earlier versions installed and this one doesn't: /factory-update removes unedited copies.
-RETIRED = tuple(f".claude/agents/{name}.md" for name in AGENTS)
+RETIRED = tuple(f".claude/agents/{name}.md" for name in AGENTS if name != "advisor")
 
 
 def vendor_dir():

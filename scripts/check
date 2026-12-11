@@ -93,6 +93,20 @@ def model_entries(cfg):
             yield f"surface_reviewers.{surface}.{role}", entry
 
 
+def advisor_problems(entry):
+    if not isinstance(entry, dict) or set(entry) != {"tier", "effort", "gate_failures"}:
+        return ["advisor: expected an object with tier, effort and gate_failures"]
+    problems = []
+    if entry["tier"] not in TIERS:
+        problems.append(f"advisor: tier {entry['tier']!r} isn't one of {', '.join(TIERS)}")
+    if entry["effort"] not in CLAUDE_EFFORTS:
+        problems.append(f"advisor: effort {entry['effort']!r} isn't one of {', '.join(CLAUDE_EFFORTS)}")
+    n = entry["gate_failures"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        problems.append(f"advisor: gate_failures must be an integer of 1 or more, not {n!r}")
+    return problems
+
+
 def check_config(root, opts):
     cfg = json.loads((root / FACTORY / "config.json").read_text(encoding="utf-8"))
     problems = []
@@ -107,6 +121,8 @@ def check_config(root, opts):
             problems.append(f"{where}: tier {entry['tier']!r} isn't one of {', '.join(TIERS)}")
         if entry["effort"] not in CLAUDE_EFFORTS:
             problems.append(f"{where}: effort {entry['effort']!r} isn't one of {', '.join(CLAUDE_EFFORTS)}")
+    if "advisor" in cfg:
+        problems += advisor_problems(cfg["advisor"])
     name = cfg.get("runtime", "claude")
     if not isinstance((cfg.get("runtimes") or {}).get(name), dict):
         problems.append(f"runtime {name!r} has no runtimes.{name} object")
@@ -119,6 +135,7 @@ def check_config(root, opts):
 
 FRONTMATTER_GLOBS = (
     "plugin/skills/*/SKILL.md",
+    "plugin/agents/*.md",
     "plugin/vendor/factory/.claude/skills/*/SKILL.md",
     "plugin/vendor/factory/factory/agents/*.md",
 )
@@ -171,9 +188,10 @@ def check_compile(root, opts):
             compile(path.read_text(encoding="utf-8"), str(path), "exec")
         except (OSError, SyntaxError) as exc:
             problems.append(f"bin/{name}: {exc}")
-    for rel in ("plugin/tools/factory_files.py", "plugin/tools/factory-handoff-check", "plugin/tools/factory-manifest",
+    for rel in ("plugin/tools/factory_files.py", "plugin/tools/factory-handoff-check", "plugin/tools/factory-review-diff",
+                "plugin/tools/factory-manifest",
                 "plugin/tools/factory-state", "plugin/tools/factory-update-plan", "plugin/tools/factory-uninstall-settings",
-                "plugin/hooks/factory-session.py",
+                "plugin/hooks/factory-session.py", "plugin/hooks/factory-learn.py",
                 "scripts/known-hashes", "scripts/release", "scripts/e2e", "scripts/eval"):
         path = root / rel
         if not path.exists():
@@ -365,7 +383,7 @@ CHECKS = [
 
 # Markdown that tests read (agent, skill and install wording), so it never takes the fast path.
 WORDING_TESTED = ("plugin/vendor/factory/factory/agents/", "plugin/vendor/factory/.claude/skills/",
-                  "plugin/skills/", ".claude/skills/")
+                  "plugin/skills/", "plugin/agents/", ".claude/skills/")
 WORDING_TESTED_FILES = ("plugin/vendor/factory/INSTALL.md",)
 
 

@@ -63,6 +63,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/agents/intake.md factory/agents/spec-writer.md factory/agents/builder.md \
     factory/agents/reviewer-code.md factory/agents/reviewer-security.md \
     factory/agents/reviewer-ux.md factory/agents/reviewer-ui.md factory/agents/approver.md factory/agents/learner.md \
+    factory/agents/advisor.md \
     factory/lib/runtimes/__init__.py factory/lib/runtimes/claude.py \
     factory/lib/runtimes/codex.py factory/lib/runtimes/opencode.py \
     factory/lib/runtimes/copilot.py factory/lib/runtimes/cursor.py \
@@ -70,6 +71,8 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/lib/orchestrator/jobcli.py factory/lib/orchestrator/prompts.py \
     factory/lib/orchestrator/readonly.py factory/lib/orchestrator/pipeline.py \
     factory/lib/orchestrator/loop.py factory/lib/secretscan.py factory/lib/reporting.py \
+    factory/lib/review_page.py \
+    factory/lib/session_learnings.py \
     factory/bin/orchestrate \
     factory/config.json factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route \
     factory/bin/stop-hook factory/bin/doctor factory/bin/runner factory/runner-settings.json \

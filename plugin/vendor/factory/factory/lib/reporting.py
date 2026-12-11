@@ -78,8 +78,10 @@ def report_attention(env, jobs, now_dt):
         path = env.job_dir(j["id"]) / name
         reason = first_text_line(env.section(path, heading)) if path.exists() else "-"
         since = env.parse_time(j.get("ended") or j["started"])
+        page = j["stage"] == "needs-human" and (env.job_dir(j["id"]) / "review.html").exists()
         rows.append({"id": j["id"], "issue": j["issue"], "pr": j.get("pr"), "stage": j["stage"],
-                     "waiting_hours": round((now_dt - since).total_seconds() / 3600, 1), "reason": reason})
+                     "waiting_hours": round((now_dt - since).total_seconds() / 3600, 1), "reason": reason,
+                     "review_page": f"factory/jobs/{j['id']}/review.html" if page else None})
     return sorted(rows, key=lambda r: -r["waiting_hours"])
 
 
@@ -151,7 +153,8 @@ def report_md(data):
              f"- Hours from intake to merge (median): {t['hours_to_merge_median'] or '-'}",
              "", "## Needs you", ""]
     lines += [f"- #{a['issue']} ({a['stage']}, {waited(a['waiting_hours'])})"
-              + (f" PR #{a['pr']}" if a["pr"] else "") + f": {a['reason']}" for a in data["attention"]] or ["- nothing"]
+              + (f" PR #{a['pr']}" if a["pr"] else "") + f": {a['reason']}"
+              + (f" · review page: {a['review_page']}" if a["review_page"] else "") for a in data["attention"]] or ["- nothing"]
     lines += ["", "## Escalations", ""]
     lines += [f"- {e['count']} × {e['why']}" for e in data["escalations"]] or ["- none"]
     lines += ["", "## Findings", ""]

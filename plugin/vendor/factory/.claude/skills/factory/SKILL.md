@@ -34,6 +34,8 @@ worktree           → factory/<job-id> from origin/<base>
 spec-writer        → spec.md
 builder            → commits; the first push opens a draft PR "Closes #<n>"
 gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers spawned
+                     FAIL, once per job when failed gates reach advisor.gate_failures:
+                     the advisor writes advice.md before the builder's next round
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
 approver           → APPROVE: read the PR's checks (red → builder, pending → wait), sync origin/<base>, gate, gh pr merge
                      ESCALATE: PR ready, decision as PR comment, label factory:needs-human
@@ -57,6 +59,7 @@ through the scripts. `factory/jobs/` is gitignored runtime state.
 <repo>/factory/bin/route                       risk + surfaces → every agent's model and effort
 <repo>/factory/bin/orchestrate                 runs the pipeline; every agent is its own `claude` process
 <repo>/factory/agents/<role>.md                each agent's prompt
+<repo>/factory/jobs/session-learnings/pending.md        bullets the Stop hook proposed from interactive sessions
 <repo>/factory/jobs/<job-id>/job.json          the job's state; the dashboard reads it
 <repo>/factory/jobs/<job-id>/issue.md          the issue, quoted as data
 <repo>/factory/jobs/<job-id>/intake.md         intake's decision, scope, risk, surfaces
@@ -64,7 +67,9 @@ through the scripts. `factory/jobs/` is gitignored runtime state.
 <repo>/factory/jobs/<job-id>/build.md
 <repo>/factory/jobs/<job-id>/round-<N>/checks.md        the gate's verdict for round N
 <repo>/factory/jobs/<job-id>/round-<N>/review-<r>.md    one per routed reviewer
+<repo>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures
 <repo>/factory/jobs/<job-id>/decision.md                APPROVE or ESCALATE
+<repo>/factory/jobs/<job-id>/review.html                an offline page for an escalated job: the diff by importance, each finding linked to its hunk
 <repo>/factory/jobs/<job-id>/feedback-<k>.md            the user's feedback on an escalated job, or trusted PR comments
 <repo>/factory/jobs/<job-id>/runs/                      every agent run's prompt, log and cost
 <repo>/.worktrees/<job-id>/                    the job's worktree, on factory/<job-id>
@@ -149,6 +154,14 @@ new feature, ask.
   `factory/bin/orchestrate run <n>` as under **/factory run <n>**.
 - **Resuming the queue** after a pause: only when the user asks, run
   `factory/bin/job resume` and show its `RESUME:` line.
+- **Pending learnings** (the user asks to review what sessions taught): run
+  `factory/bin/job learnings` and show the numbered list. Ask accept or reject
+  for each bullet, decide them all, then run
+  `factory/bin/job learnings accept <n>...` and/or
+  `factory/bin/job learnings reject <n>...` with the numbers from that same
+  listing, and show the `ACCEPTED:` and `REJECTED:` lines. Never edit
+  `AGENTS.md` or the pending file by hand, and never accept a bullet the user
+  didn't accept.
 - **A new feature**: create the issue, then run
   `factory/bin/orchestrate run <n>` as under **/factory run <n>** with the
   new number:

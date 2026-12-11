@@ -37,7 +37,9 @@ class RetiredAgentsTest(unittest.TestCase):
                               capture_output=True, text=True, env=env)
 
     def test_retired_lists_every_old_agent_path(self):
-        self.assertEqual(set(ff.RETIRED), {f".claude/agents/{n}.md" for n in ff.AGENTS})
+        # The advisor never lived in .claude/agents/, so there is nothing of it to retire.
+        self.assertEqual(set(ff.RETIRED), {f".claude/agents/{n}.md" for n in ff.AGENTS if n != "advisor"})
+        self.assertEqual(len(ff.RETIRED), 9)
 
     def test_unedited_old_copy_is_retired_and_edited_one_is_flagged(self):
         out = self.plan().stdout

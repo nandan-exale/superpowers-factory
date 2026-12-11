@@ -275,6 +275,7 @@ install again:
 | `/factory-update` | Claude Code, in a project | Updates an installed factory to the plugin's version. Keeps your changes, shows every diff, never commits. |
 | `/factory-uninstall` | Claude Code, in a project | Removes the factory from this project (keeps job history and labels). |
 | `/factory-handoff` | Claude Code, after a plan | Files the committed spec and plan, from Superpowers or any other tool, as one `factory:planned` issue. |
+| `/factory-review <pr\|branch>` | Claude Code | Reviews a PR or branch with the factory's reviewer lenses (code, security, and ux and ui for UI changes) and prints the findings by severity. Read-only; posts nothing to GitHub. |
 | `/factory run` | Claude Code | Builds every open `factory` issue, `concurrency` at a time. |
 | `/factory run <n>` | Claude Code | Builds only issue `#n`. |
 | `factory/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
@@ -294,10 +295,13 @@ A live dashboard: `cd factory && python3 -m http.server`, then open
 **Large plans.** When a plan has more tasks than
 `handoff.max_tasks_per_part` (8 by default), `/factory-handoff` proposes
 splitting it into parts and files one issue per part, in order. Each part is
-its own PR, carrying out only its task range. A part waits
-(`wait … depends #N` in `job queue`) until the part before it has merged; if
-that part is rejected or its issue is closed unmerged, the next part stops at
-`needs-human` so you can re-plan.
+its own PR, carrying out only its task range. A part's `factory-plan` block
+names the issues it builds on with `depends`, which may list several
+(`depends: #41, #43`) or, after part 1, be left out. A part waits
+(`wait … depends #N, …` in `job queue`) until every issue it lists has merged;
+parts with nothing to wait for run side by side, up to `concurrency`. If a
+listed issue is rejected or closed unmerged, the part stops at `needs-human`
+so you can re-plan.
 
 ### Approving and steering
 
@@ -308,6 +312,11 @@ that part is rejected or its issue is closed unmerged, the next part stops at
 - **To stop** a job, close the issue or reject it with `/factory`. A rejection
   labels the issue `factory:rejected`, and later intakes check new issues
   against it; remove that label to undo it.
+- **To review an escalated job offline**, open `factory/jobs/<job>/review.html`.
+  The factory writes it when a job moves to needs-human: the branch diff
+  grouped by importance, each reviewer finding linked to its hunk. The
+  dashboard links to it. It has no scripts and loads nothing from the network,
+  and it isn't written when the secret scan finds a possible secret in the diff.
 
 ### What needs me?
 
@@ -334,7 +343,8 @@ comments. So set up a notification, or check two places instead:
   factory posts a report on the pinned issue labeled `factory:digest`. Its
   first line lists what needs you, for example
   `Needs you: #12 (needs-human, 2d), #15 (needs-info, 5h)`. A runner posts it
-  on its own; without one, the end of each `/factory run` posts it.
+  on its own; without one, the end of each `/factory run` posts it. Each
+  needs-human row names the job's review page path, `factory/jobs/<job>/review.html`.
 - **A saved search.** On your repo's Issues tab, search
   `is:open label:factory:needs-human,factory:needs-info` and save it.
 
@@ -582,6 +592,14 @@ Nothing changes until you decide: read the proposal, and **add the `factory`
 label** if you want the factory to build it. Proposals that need a protected
 file say so, and are yours to make.
 
+A second source is your own interactive sessions. When a turn ends, a Stop hook
+reads what you typed and proposes the rule-shaped corrections ("never …",
+"don't …", "we always …") as bullets in
+`factory/jobs/session-learnings/pending.md`, at most 3 per session. Nothing
+reaches `AGENTS.md` until you accept it: ask `/factory` to review the pending
+learnings, and it lists them and accepts or rejects each one on your say-so.
+Rejected bullets are never proposed again.
+
 ---
 
 ## Safety: what stays with you
@@ -649,6 +667,13 @@ plan. It writes nothing and makes no network calls. If you decline the install
 offer, `tools/factory-state decline` writes a `factory-declined` marker in the
 clone's `.git` folder; `tools/factory-state reset` removes it.
 
+**When a turn ends.** A hook runs `hooks/factory-learn.py`. It reads the
+session transcript and the project's agent file (`AGENTS.md`, else
+`CLAUDE.md`), and writes only under `factory/jobs/session-learnings/`, which is
+gitignored. It never edits `AGENTS.md`. It makes no network or model calls: the
+bullets come from fixed rules, and any that look like a secret are dropped. It
+skips factory job sessions and projects without the factory.
+
 **When you run `/factory-install`.** After you say yes, it writes into the
 project, and leaves the commit to you:
 
@@ -663,6 +688,14 @@ project, and leaves the commit to you:
 
 `/factory-uninstall` removes these, except the labels, the `.gitignore`
 entries and your job history.
+
+**When you run `/factory-review`.** `tools/factory-review-diff` reads the
+pull request with `gh pr view` and `gh pr diff`, or, for a branch, runs `git
+fetch` of the base branch and `git diff` and `git log` against it. It writes
+the diff and description to a temp folder, which the skill deletes when it is
+done. Read-only subagents with only Read, Grep and Glob apply the reviewer
+checklists in `factory/agents/` (the copies in your checked-out branch, so a branch that edits them is reviewed with its own version). It posts nothing to GitHub and changes no
+branch or file in your project.
 
 **When the factory runs a job.** `factory/bin/orchestrate` starts your agent
 CLI headless, once per agent. With Claude Code that is `claude -p
@@ -704,7 +737,7 @@ children.
 | Something seems off | `factory/bin/doctor` lists each check as PASS, WARN or FAIL with the fix. |
 | `factory/bin/orchestrate` can't find an agent | `factory/bin/doctor` names the missing file in `factory/agents/`; `/factory-update` restores it. |
 | Claude doesn't offer `/factory-install` | The project needs a GitHub `origin`. If you declined before, `tools/factory-state reset` (in the plugin) brings the offer back. |
-| A job is stuck or escalated | `factory/bin/job summary`, then read the PR's evidence block and the latest `factory/jobs/<job>/decision.md`. |
+| A job is stuck or escalated | `factory/bin/job summary`, then read the PR's evidence block and the latest `factory/jobs/<job>/decision.md`. For an escalated job, open `factory/jobs/<job>/review.html` (the diff by importance, findings linked to hunks); `review_page_error` in `job.json` says why there is none. |
 | The runner isn't running | `factory/bin/runner status` shows the last runs and why it skipped. |
 | Nothing starts, `wait … daily budget` | The daily spend limit is reached; it clears as the last 24 hours roll over, or raise `budgets.daily_usd`. |
 

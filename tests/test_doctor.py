@@ -7,7 +7,7 @@ import unittest
 
 from installed_project import LABELS, VENDOR, InstalledProject, load_script
 
-CHECK_NAMES = ("config", "runtime", "agents", "files", "gitignore", "stop-hook", "claude-md", "labels", "paused",
+CHECK_NAMES = ("config", "runtime", "agents", "files", "gitignore", "stop-hook", "claude-md", "agents-md", "labels", "paused",
                "runner")
 # Prints $FAKE_<NAME>_VERSION for --version and exits $FAKE_<NAME>_EXIT (default 0).
 FAKE_CLI = """#!{python}
@@ -379,6 +379,68 @@ class DoctorTest(unittest.TestCase):
         self.p.write("CLAUDE.md", "# Claude\n")
         res = self.doctor("--fast")
         self.assertEqual(res.returncode, 0, res.stdout)
+
+    def agents_md(self, text):
+        self.p.write("AGENTS.md", text)
+        return self.doctor("--fast")
+
+    def test_agents_md_warns_about_missing_path(self):
+        res = self.agents_md("See `docs/missing.md`.\n")
+        self.assertEqual(res.returncode, 0, res.stdout)
+        self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*docs/missing\.md")
+
+    def test_agents_md_existing_paths_pass(self):
+        res = self.agents_md("`factory/bin/job` `factory/` `factory/checks.sh --fast`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_checks_only_the_path_a_command_starts_with(self):
+        res = self.agents_md("`scripts/nope --fast`\n")
+        self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*scripts/nope")
+        res = self.agents_md("`python3 -m http.server` `cd factory && python3 -m http.server`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_skips_non_repo_paths(self):
+        res = self.agents_md("`/factory-update` `~/.ssh/config` `https://example.com/a` `.worktrees/<job-id>` "
+                             "`docs/*.md` `$HOME/x` `{a,b}/c` `../outside/file`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_skips_blank_spans(self):
+        res = self.agents_md("A blank span: ` `\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+        self.assertNotIn("IndexError", res.stdout)
+
+    def test_agents_md_finds_spans_after_a_double_backtick_span(self):
+        res = self.agents_md("``a `b` c`` then `docs/after.md`\n")
+        self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*docs/after\.md")
+
+    def test_agents_md_reports_each_path_once(self):
+        res = self.agents_md("`docs/gone.md`, `docs/gone.md`, `docs/gone.md`\n")
+        self.assertEqual(res.stdout.count("WARN agents-md: "), 1, res.stdout)
+
+    def test_agents_md_ignores_fenced_blocks(self):
+        res = self.agents_md("```\ndocs/a.md `docs/a.md`\n```\n~~~\n`docs/b.md`\n~~~\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_absent_passes(self):
+        (self.p.root / "AGENTS.md").unlink()
+        self.p.write("CLAUDE.md", "# Claude\n")
+        res = self.doctor("--fast")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_skips_missing_gitignored_paths(self):
+        res = self.agents_md("`factory/jobs/` and `.worktrees/`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_skips_missing_gitignored_paths_starting_with_dash(self):
+        with open(self.p.root / ".gitignore", "a") as f:
+            f.write("-x/\n")
+        res = self.agents_md("`-x/y`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_agents_md_of_this_repo_names_no_missing_path(self):
+        doctor = load_script("doctor_agents_md", VENDOR / "factory" / "bin" / "doctor")
+        doctor.REPO = VENDOR.parents[2]
+        self.assertEqual(doctor.check_agents_md(), [])
 
     def test_symlinked_claude_md_passes(self):
         (self.p.root / "CLAUDE.md").unlink()

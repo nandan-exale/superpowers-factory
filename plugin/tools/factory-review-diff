@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""The factory-review skill's helper: saves a PR's or branch's diff for review. Read-only.
+
+Usage (from the project root):
+  factory-review-diff <pr|branch>
+
+<pr> is a number, #number or a pull request URL; anything else is a branch
+name. Writes diff.patch and about.md to a new temp folder, then prints kind:,
+target:, base:, dir:, ui-lenses: and one file: line per changed file. Exits 0
+on success, 1 when the target, its diff or factory/config.json is unusable,
+2 on a usage error. Its only side effect is `git fetch origin <base>` for a
+branch; it never changes a branch, the working tree or anything on GitHub.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.parse import urlparse
+
+PR_NUMBER = re.compile(r"#?(\d+)")
+PR_PATH = re.compile(r"/pull/\d+$")
+DIFF_FILE = re.compile(r' "?b/(.*?)"?$')
+
+
+def run(*argv):
+    """(exit code, stdout, stderr); exit code 127 when the program can't start."""
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return 127, "", f"can't run {argv[0]}: {exc}"
+    return res.returncode, res.stdout, res.stderr.strip()
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def load_config():
+    try:
+        with open(os.path.join("factory", "config.json"), encoding="utf-8") as f:
+            config = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
+def base_branch(config):
+    base = config.get("base_branch")
+    # A leading dash would read as a git option.
+    if isinstance(base, str) and base and not base.startswith("-"):
+        return base
+    return None
+
+
+def ui_lenses(config):
+    surfaces = config.get("surface_reviewers")
+    lenses = surfaces.get("ui") if isinstance(surfaces, dict) else None
+    return list(lenses) if isinstance(lenses, dict) else []
+
+
+def pr_ref(arg):
+    """The PR selector to hand to gh, or None when arg names a branch."""
+    match = PR_NUMBER.fullmatch(arg)
+    if match:
+        return match.group(1)
+    url = urlparse(arg)
+    if url.scheme in ("http", "https") and PR_PATH.search(url.path):
+        return arg
+    return None
+
+
+def changed_files(diff):
+    files = []
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            match = DIFF_FILE.search(line)
+            if match and match.group(1) not in files:
+                files.append(match.group(1))
+    return files
+
+
+def pr_diff(ref):
+    """(target, base, about, diff) of a pull request, or an error message."""
+    code, out, err = run("gh", "pr", "view", ref, "--json", "number,url,title,body,baseRefName")
+    if code != 0:
+        return f"couldn't read pull request {ref}: {one_line(err)}"
+    try:
+        pr = json.loads(out)
+        target, base, title, body = pr["url"], pr["baseRefName"], pr["title"], pr["body"] or ""
+    except (ValueError, TypeError, KeyError):
+        return f"couldn't read gh's answer for pull request {ref}"
+    code, diff, err = run("gh", "pr", "diff", ref)
+    if code != 0:
+        return f"couldn't read the diff of pull request {ref}: {one_line(err)}"
+    return target, base, f"# {title}\n\n{body}\n", diff
+
+
+def branch_diff(branch, base):
+    """(target, base, about, diff) of a branch against origin/<base>, or an error message."""
+    # A base such as main:refs/heads/x would make the fetch write a local ref.
+    if run("git", "check-ref-format", "--branch", base)[0] != 0:
+        return f"base_branch {base!r} in factory/config.json isn't a branch name"
+    code, _, err = run("git", "fetch", "--no-tags", "origin", base)
+    if code != 0:
+        return f"git fetch origin {base} failed: {one_line(err)}"
+    for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
+        if run("git", "show-ref", "--verify", "--quiet", ref)[0] == 0:
+            head = ref
+            break
+    else:
+        return f"no branch {branch} here or on origin"
+    base_ref = f"origin/{base}"
+    code, diff, err = run("git", "diff", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{base_ref}...{head}")
+    if code != 0:
+        return f"git diff failed: {one_line(err)}"
+    code, log, err = run("git", "log", "--reverse", "--format=commit %h%n%n%B", f"{base_ref}..{head}")
+    if code != 0:
+        return f"git log failed: {one_line(err)}"
+    return branch, base, f"# {branch}\n\n{log}", diff
+
+
+def main(argv):
+    if len(argv) != 1:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    arg = argv[0]
+    if not arg or arg.startswith("-"):
+        print("factory-review-diff: pass a PR number, URL or branch name", file=sys.stderr)
+        return 2
+    ref = pr_ref(arg)
+    if ref is None and run("git", "check-ref-format", "--branch", arg)[0] != 0:
+        print(f"factory-review-diff: {arg!r} isn't a PR or a valid branch name", file=sys.stderr)
+        return 2
+    config = load_config()
+    base = base_branch(config)
+    if base is None:
+        print("factory-review-diff: factory/config.json is missing or has no base_branch; run /factory-install",
+              file=sys.stderr)
+        return 1
+    result = pr_diff(ref) if ref else branch_diff(arg, base)
+    if isinstance(result, str):
+        print(f"factory-review-diff: {result}", file=sys.stderr)
+        return 1
+    target, base, about, diff = result
+    if not diff.strip():
+        print(f"factory-review-diff: no changes against {base}", file=sys.stderr)
+        return 1
+    folder = tempfile.mkdtemp(prefix="factory-review-")
+    try:
+        for name, text in (("diff.patch", diff), ("about.md", about)):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+    except OSError as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        print(f"factory-review-diff: couldn't write {folder}: {exc}", file=sys.stderr)
+        return 1
+    print(f"kind: {'pr' if ref else 'branch'}")
+    print(f"target: {target}")
+    print(f"base: {base}")
+    print(f"dir: {folder}")
+    print(f"ui-lenses: {' '.join(ui_lenses(config))}")
+    for path in changed_files(diff):
+        print(f"file: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
