@@ -7,7 +7,7 @@ it and refuses anything else. GitHub side effects that belong to a transition
 orchestrator never improvises them.
 
 Usage:
-  job queue                      what /factory run should do with each labeled issue
+  job queue [--json]             what /factory run should do with each labeled issue
   job create <issue>             new job for an open `factory` issue; prints the job id
   job advance <job> <stage>      move a job to <stage>, or refuse
   job merge <job>                APPROVE → read the PR's checks, sync with the base branch, gate, merge the PR
@@ -28,7 +28,7 @@ Usage:
   job learn                      tags reviewers raised in `learning.threshold`+ jobs → evidence for the learner
   job learn-file <tag>           learner's proposal.md → a factory:learning issue (add `factory` to build it)
   job learnings [accept|reject <n>...]  session learnings the Stop hook proposed: list them; accept → AGENTS.md; reject
-  job summary [<job>...]         table of jobs: issue, stage, PR, cost, time
+  job summary [--json] [<job>...]  table of jobs: issue, stage, PR, cost, time
   job costs <job>                cost of the job's agents by model
   job report [--days N] [--json] [--write]   spend, throughput, what needs you, findings; --write → jobs/report.json
   job digest                     post the report on the factory:digest issue, once a day after digest.hour
@@ -42,8 +42,17 @@ Usage:
                                  is left for the builder, one in a protected file escalates
 
 <job> is a job id (004-dark-mode) or an issue number (12).
+
+Example:
+  factory/bin/job summary --json     # {"paused": null, "jobs": [{"id": "004-dark-mode", "issue": 12, "stage": "build",
+                                     #   "round": 1, "pr": null, "cost_usd": 0.42, "cost_known": true,
+                                     #   "elapsed_minutes": 18}], "total_usd": 0.42}
+  factory/bin/job queue --json       # {"paused": null, "rows": [{"action": "resume", "issue": 12,
+                                     #   "job": "004-dark-mode", "stage": "build", "note": "round 1"}]}
+  factory/bin/job advance 12 review  # 004-dark-mode: review (round 1)
 """
 
+import contextlib
 import fcntl
 import fnmatch
 import json
@@ -2229,8 +2238,8 @@ def fit_slots(rows, limit):
     return kept + held
 
 
-def cmd_queue():
-    """Rows in the order to start them. `resume` and `new` rows fit in the
+def queue_rows():
+    """The pause record and the rows in the order to start them. `resume` and `new` rows fit in the
     concurrency slots; the rest show as `hold` until a running job finishes."""
     daily = daily_problem()
     jobs = {j["issue"]: j for j in all_jobs()}
@@ -2289,12 +2298,25 @@ def cmd_queue():
         new_rows = []
     rows = fit_slots(running_rows + replied_rows + new_rows, CONCURRENCY)
     hold = paused()
-    if hold:
-        print(paused_line(hold))
     why = "paused" if hold else daily
     if why:
         rows = [("wait",) + row[1:4] + (why,) if row[0] in {"resume", "new"} else row for row in rows]
-    for row in rows + other_rows:
+    return hold, rows + other_rows
+
+
+def cmd_queue(as_json=False):
+    # sync_main's NOTE: lines are for people, so they must not break the JSON on stdout.
+    with contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext():
+        hold, rows = queue_rows()
+    if as_json:
+        print(json.dumps({"paused": hold["reason"] if hold else None,
+                          "rows": [{"action": action, "issue": issue, "job": None if job == "-" else job,
+                                    "stage": None if stage == "-" else stage, "note": note}
+                                   for action, issue, job, stage, note in rows]}, indent=2))
+        return
+    if hold:
+        print(paused_line(hold))
+    for row in rows:
         print("\t".join(str(c) for c in row))
 
 
@@ -2585,10 +2607,14 @@ def cmd_planned(job):
     print(f"PLANNED: {job['id']} → build ({', '.join(job['agents']['reviewers'])})")
 
 
-def elapsed(job):
+def elapsed_minutes(job):
     start = datetime.fromisoformat(job["started"].replace("Z", "+00:00"))
     end = datetime.fromisoformat(job["ended"].replace("Z", "+00:00")) if job["ended"] else datetime.now(timezone.utc)
-    minutes = int((end - start).total_seconds() // 60)
+    return int((end - start).total_seconds() // 60)
+
+
+def elapsed(job):
+    minutes = elapsed_minutes(job)
     return f"{minutes // 60}h{minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
 
 
@@ -2601,11 +2627,27 @@ def cost_cell(job):
     return f"${spent:.2f}/${limit:.2f}" if limit is not None else f"${spent:.2f}"
 
 
+def summary_json(p, jobs):
+    for j in jobs:
+        sync(j)  # for display only; the orchestrator owns the saved state
+    unknown = bool(jobs) and not any(j.get("cost_known", True) for j in jobs)
+    return {"paused": p["reason"] if p else None,
+            "jobs": [{"id": j["id"], "issue": j["issue"], "stage": j["stage"], "round": j["round"], "pr": j["pr"] or None,
+                      "cost_usd": j["cost_usd"], "cost_known": j.get("cost_known", True),
+                      "elapsed_minutes": elapsed_minutes(j)} for j in jobs],
+            "total_usd": None if unknown else sum(j["cost_usd"] for j in jobs)}
+
+
 def cmd_summary(args):
     p = paused()
-    if p:
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
+    if p and not as_json:
         print(paused_line(p))
     jobs = [resolve(a) for a in args] if args else all_jobs()
+    if as_json:
+        print(json.dumps(summary_json(p, jobs), indent=2))
+        return
     rows = [("job", "issue", "stage", "round", "pr", "cost", "time")]
     for j in jobs:
         sync(j)  # for display only; the orchestrator owns the saved state
@@ -2630,8 +2672,8 @@ def main(argv):
     budgets()
     learning_config()
     try:
-        if cmd == "queue" and not args:
-            cmd_queue()
+        if cmd == "queue" and args in ([], ["--json"]):
+            cmd_queue(as_json=bool(args))
         elif cmd == "create" and len(args) == 1 and args[0].isdigit():
             cmd_create(args[0])
         elif cmd == "advance" and len(args) == 2:

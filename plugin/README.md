@@ -279,10 +279,11 @@ install again:
 | `/factory run` | Claude Code | Builds every open `factory` issue, `concurrency` at a time. |
 | `/factory run <n>` | Claude Code | Builds only issue `#n`. |
 | `factory/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
+| `factory/bin/orchestrate run --dry-run [<n>]` | terminal | What `run` would start now; starts nothing. It still asks `job queue`, which marks merged jobs and catches up main. |
 | `/factory <anything>` | Claude Code | Ask about jobs, give feedback on an escalated PR, or describe a new feature. |
 | `factory/bin/doctor` | terminal | Checks the install. `--fast` skips running your checks. |
-| `factory/bin/job summary` | terminal | Table of jobs: stage, PR, cost against budget, time. |
-| `factory/bin/job queue` | terminal | What `/factory run` would do with each issue right now. |
+| `factory/bin/job summary [--json]` | terminal | Table of jobs: stage, PR, cost against budget, time. `--json` prints the same facts as one JSON document. |
+| `factory/bin/job queue [--json]` | terminal | What `/factory run` would do with each issue right now. `--json` prints the rows as one JSON document. |
 
 Each agent runs as its own `claude -p` process, started by
 `factory/bin/orchestrate`; `factory/jobs/<id>/runs/` holds every run's prompt,

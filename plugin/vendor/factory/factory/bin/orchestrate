@@ -5,18 +5,28 @@ child process of the configured runtime (config.json `runtime`, default claude).
 Usage:
   orchestrate run          drain the queue: every open `factory` issue, `concurrency` at a time; also resumes
   orchestrate run <n>      run one issue now
+  orchestrate run --dry-run [<n>]  list what `run` would start now, and start nothing
 
 It prints one line per step and ends with `job summary` and `SPENT: $<usd>`. SIGTERM stops every agent;
 state is in files, so the next run resumes.
 Only one run is active per clone: a second exits 75 (BUSY_EXIT) before it starts anything.
+A dry run takes no lock and needs no runtime CLI; it asks `job queue` (which still marks merged jobs and
+catches up the main checkout) and changes nothing else.
+
+Example:
+  factory/bin/orchestrate run --dry-run   # DRY RUN: nothing is started
+                                          # would start #12 004-dark-mode build: round 1
+  factory/bin/orchestrate run 12          # run issue 12 now
 """
 
 import fcntl
+import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -44,10 +54,63 @@ def lock_path():
     return REPO / res.stdout.strip() / "factory-orchestrate.lock"
 
 
+def parse_run(argv):
+    """(issue or None, dry run) for `run [<n>] [--dry-run]` in either order, or None for any other shape."""
+    if not argv or argv[0] != "run":
+        return None
+    rest = argv[1:]
+    dry = rest.count("--dry-run")
+    numbers = [a for a in rest if a != "--dry-run"]
+    if dry > 1 or len(numbers) > 1 or (numbers and not numbers[0].isdigit()):
+        return None
+    return (int(numbers[0]) if numbers else None), bool(dry)
+
+
+def dry_run(only):
+    """Print what a real run would start now. It calls `job queue --json` and nothing else."""
+    say("DRY RUN: nothing is started")
+    try:
+        until = json.loads((REPO / "factory" / "jobs" / "limited.json").read_text())["until"]
+        limited = datetime.fromisoformat(until.replace("Z", "+00:00")) > datetime.now(timezone.utc)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        limited = False
+    if limited:
+        say(f"LIMITED: until {until}")
+        return 0
+    out = JobCli(REPO).job("queue", "--json")
+    if not out.ok:
+        say(f"queue: {out.text}")
+        return 1
+    queue = json.loads(out.out)
+    started = False
+    if queue["paused"]:
+        say(f"PAUSED: {queue['paused']}")
+    else:
+        for row in queue["rows"]:
+            if only is not None and row["issue"] != only:
+                continue
+            if row["action"] == "wait" and row["note"].startswith("daily budget"):
+                say(f"{row['note']}: starting nothing else")
+                break
+            if row["action"] in ("resume", "new"):
+                say(f"would start #{row['issue']} {row['job'] or 'new'} {row['stage'] or '-'}: {row['note']}")
+                started = True
+    if not started:
+        say("nothing would start")
+    return 0
+
+
 def main(argv):
-    if not argv or argv[0] != "run" or len(argv) > 2 or (len(argv) == 2 and not argv[1].isdigit()):
+    if argv in (["--help"], ["-h"]):
+        print(__doc__.strip())
+        return 0
+    parsed = parse_run(argv)
+    if parsed is None:
         print(__doc__.strip(), file=sys.stderr)
         return 2
+    only, dry = parsed
+    if dry:
+        return dry_run(only)
     try:
         lock = open(lock_path(), "w")
     except OSError as exc:
@@ -80,7 +143,7 @@ def main(argv):
         sys.exit(1)
 
     signal.signal(signal.SIGTERM, on_sigterm)
-    return loop.run(int(argv[1]) if len(argv) == 2 else None)
+    return loop.run(only)
 
 
 if __name__ == "__main__":
