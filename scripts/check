@@ -12,9 +12,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import jsonschema_lite
-
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))  # tests load this file by path, so its directory isn't on sys.path
+
+import jsonschema_lite  # noqa: E402
+
 TEST_WORKERS = 8  # more gains little: the tests contend for process spawning, not CPU
 FACTORY = Path("plugin/vendor/factory/factory")
 JSON_FILES = (
