@@ -961,7 +961,7 @@ def parse_plan_block(body):
 
 
 def parse_part(fields):
-    """{} for a whole plan; else {part: (k, n), tasks: (first, last), depends: issue or None}."""
+    """{} for a whole plan; else {part: (k, n), tasks: (first, last), depends: [issue, …]}."""
     if not set(fields) & PLAN_PART_KEYS:
         return {}
     require("part" in fields and "tasks" in fields, "part and tasks go together in a factory-plan block")
@@ -971,13 +971,24 @@ def parse_part(fields):
     t = re.fullmatch(r"(\d+)-(\d+)", fields["tasks"])
     require(t and 1 <= int(t.group(1)) <= int(t.group(2)), f"tasks must be N-M with 1 ≤ N ≤ M: {fields['tasks']!r}")
     depends = fields.get("depends")
-    if k == 1:
-        require(depends is None, "part 1 has no depends")
-    else:
-        d = re.fullmatch(r"#(\d+)", depends or "")
-        require(d, f"part {k} needs depends: #<issue of part {k - 1}>, got {depends!r}")
-        depends = int(d.group(1))
-    return {"part": (k, n), "tasks": (int(t.group(1)), int(t.group(2))), "depends": depends}
+    require(k > 1 or depends is None, "part 1 has no depends")
+    return {"part": (k, n), "tasks": (int(t.group(1)), int(t.group(2))),
+            "depends": [] if depends is None else parse_depends(depends)}
+
+
+def parse_depends(value):
+    """`#41, #43` → [41, 43], in block order."""
+    items = [item.strip() for item in value.split(",")]
+    require(all(re.fullmatch(r"#\d+", item) for item in items),
+            f"depends must list issues like #41, #43: {value!r}")
+    numbers = [int(item[1:]) for item in items]
+    twice = sorted({n for n in numbers if numbers.count(n) > 1})
+    require(not twice, f"depends lists {issue_refs(twice)} more than once")
+    return numbers
+
+
+def issue_refs(numbers):
+    return ", ".join(f"#{n}" for n in numbers)
 
 
 def check_plan_commit(plan):
@@ -1089,8 +1100,11 @@ def planned_intake_md(issue_number, plan):
     part = ""
     if "part" in plan:
         (k, n), (first, last) = plan["part"], plan["tasks"]
-        part = (f"\nThis is part {k} of {n}: build only tasks {first}-{last} of {plan['plan_tasks']}. "
-                "Earlier tasks are already merged on the base branch; later parts build the rest.\n")
+        rest = "Other parts build the rest of the plan."
+        if plan["depends"]:
+            rest = (f"The parts it depends on ({issue_refs(plan['depends'])}) are already merged on the base branch; "
+                    "other parts build the rest of the plan.")
+        part = f"\nThis is part {k} of {n}: build only tasks {first}-{last} of {plan['plan_tasks']}. {rest}\n"
     return (
         "DECISION: ACCEPT\n"
         f"RISK: {plan['risk']}\n"
@@ -2103,14 +2117,21 @@ def dependency_state(issue, jobs):
     return "pending" if state == "OPEN" else "failed"
 
 
+def dependency_states(issue, depends, jobs):
+    """{dependency: merged | failed | pending} for planned part `issue`, in block order. A dependency numbered
+    at or above the part's own issue was filed after it, so it can't be an earlier part: it counts as failed,
+    which keeps a mistyped or circular graph from waiting forever."""
+    return {dep: "failed" if dep >= issue else dependency_state(dep, jobs) for dep in depends}
+
+
 def planned_depends(issue):
-    """The issue a planned part waits for, or None (also when the block is malformed: `job planned` reports that)."""
+    """The issues a planned part waits for; [] also when the block is malformed (`job planned` reports that)."""
     if LABELS["planned"] not in {l["name"] for l in issue.get("labels", [])}:
-        return None
+        return []
     try:
-        return parse_plan_block(issue.get("body", "")).get("depends")
+        return parse_plan_block(issue.get("body", "")).get("depends", [])
     except Refused:
-        return None
+        return []
 
 
 def hold_new(new_rows, waiting_on):
@@ -2154,9 +2175,10 @@ def cmd_queue():
         n = issue["number"]
         j = jobs.get(n)
         if not j:
-            dep = planned_depends(issue)
-            if dep and dependency_state(dep, jobs) == "pending":
-                other_rows.append(("wait", n, "-", "-", f"depends #{dep}"))
+            states = dependency_states(n, planned_depends(issue), jobs)
+            pending = [dep for dep, state in states.items() if state == "pending"]
+            if pending:
+                other_rows.append(("wait", n, "-", "-", f"depends {issue_refs(pending)}"))
             else:
                 new_rows.append(("new", n, "-", "-", issue["title"]))
         elif j["stage"] == "needs-info":
@@ -2412,26 +2434,33 @@ def part_plan_text(plan, plan_text):
     first, last = plan["tasks"]
     ends = starts[1:] + [len(plan_text)]
     tasks = "".join(plan_text[starts[i]:ends[i]] for i in range(first - 1, last))
+    merged = (f"; the parts it depends on ({issue_refs(plan['depends'])}) are already on the base branch"
+              if plan["depends"] else "")
     note = (f"> This part's copy of the plan: only tasks {first}-{last} of {len(starts)}. "
-            f"The full plan is `{plan['plan']}` at {plan['commit'][:12]}; earlier tasks are already "
-            f"on the base branch.\n\n")
+            f"The full plan is `{plan['plan']}` at {plan['commit'][:12]}{merged}.\n\n")
     return plan_text[:starts[0]] + note + tasks
 
 
-def check_part(plan, plan_text, jobs):
-    """Refuse a part whose range is past the plan or whose dependency hasn't merged."""
+def check_part(plan, plan_text, issue, jobs):
+    """Refuse part `issue` when its range is past the plan or any of its dependencies hasn't merged."""
     if "part" not in plan:
         return
     total = len(TASK_HEADING.findall(plan_text))
     first, last = plan["tasks"]
     require(last <= total, f"tasks {first}-{last} is past the plan's {total} tasks")
     plan["plan_tasks"] = total
-    dep = plan["depends"]
-    if dep:
-        state = dependency_state(dep, jobs)
+    states = dependency_states(issue, plan["depends"], jobs)
+    if len(states) == 1:
+        # A linear chain's messages, which name the previous part.
+        [(dep, state)] = states.items()
         k = plan["part"][0]
         require(state != "failed", f"part {k - 1} (#{dep}) didn't merge; re-plan or remove the dependency")
         require(state == "merged", f"part {k - 1} (#{dep}) hasn't merged yet")
+        return
+    unmerged = {dep: state for dep, state in states.items() if state != "merged"}
+    why = ", ".join(f"dependency #{dep} didn't merge" if state == "failed" else f"dependency #{dep} hasn't merged yet"
+                    for dep, state in unmerged.items())
+    require(not unmerged, why + ("; re-plan or remove the dependency" if "failed" in unmerged.values() else ""))
 
 
 def cmd_planned(job):
@@ -2451,7 +2480,7 @@ def cmd_planned(job):
         plan = parse_plan_block(issue["body"])
         check_plan_commit(plan)
         plan_text = run(["git", "show", f"{plan['commit']}:{plan['plan']}"]).stdout
-        check_part(plan, plan_text, {j["issue"]: j for j in read_jobs()})
+        check_part(plan, plan_text, job["issue"], {j["issue"]: j for j in read_jobs()})
     except Refused as e:
         escalate(job, f"The handoff block was refused: {e}\n\n"
                       "Fix the spec or plan in an interactive session, reject this job, "
