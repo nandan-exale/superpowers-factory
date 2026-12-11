@@ -117,7 +117,9 @@ agents.
 4. **Finish.** Every PR the factory sends to the approver or to you carries an
    **evidence block**: files changed, check output, acceptance criteria, each
    reviewer's verdict, and the cost and time spent. Jobs that need you are
-   labeled `factory:needs-human`.
+   labeled `factory:needs-human`. When intake rescoped the issue, the factory
+   also comments on it with what was left out and files a follow-up issue,
+   without the `factory` label, for you to decide on.
 
 Plain issues work too: label any issue `factory` and the factory takes it from
 intake. The plan-based route is better for anything larger than a small fix.
