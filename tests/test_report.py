@@ -83,6 +83,13 @@ class ReportDataTest(ReportCase):
         self.assertEqual(attention[1]["reason"], "1. Which page size?")
         self.assertAlmostEqual(attention[0]["waiting_hours"], 30, delta=0.1)
 
+    def test_attention_names_the_review_page_of_a_needs_human_job_that_has_one(self):
+        self.add_job("001-a", "needs-human", 5, 4, pr=9, files={"decision.md": ESCALATED, "review.html": "<html>"})
+        self.add_job("002-b", "needs-human", 5, 4, files={"decision.md": ESCALATED})
+        self.add_job("003-c", "needs-info", 5, 4, files={"review.html": "<html>"})
+        pages = {a["id"]: a["review_page"] for a in self.report()["attention"]}
+        self.assertEqual(pages, {"001-a": "factory/jobs/001-a/review.html", "002-b": None, "003-c": None})
+
     def test_escalations_group_by_normalised_why(self):
         self.add_job("001-a", "needs-human", 5, 4, files={"decision.md": ESCALATED})
         self.add_job("002-b", "needs-human", 5, 4,
@@ -120,6 +127,15 @@ class ReportCommandTest(ReportCase):
         for heading in ("## Spend", "## Throughput", "## Needs you", "## Escalations", "## Findings", "## Gate"):
             self.assertIn(heading, text)
         self.assertIn("#1 (needs-human", text)
+
+    def test_needs_you_row_ends_with_the_review_page_path(self):
+        self.add_job("001-a", "needs-human", 5, 4, pr=3, files={"decision.md": ESCALATED, "review.html": "<html>"})
+        self.add_job("002-b", "needs-human", 5, 4, files={"decision.md": ESCALATED})
+        rows = [line for line in self.run_cmd().splitlines() if line.startswith("- #")]
+        self.assertTrue(rows[0].endswith(": The branch conflicts with main in 3 files. · review page: "
+                                         "factory/jobs/001-a/review.html"), rows)
+        self.assertNotIn("review page", rows[1])
+        self.assertEqual(self.run_cmd().splitlines()[0], "Needs you: #1 (needs-human, 4h), #2 (needs-human, 4h)")
 
     def test_json_and_write(self):
         data = json.loads(self.run_cmd("--json", "--write"))

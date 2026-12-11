@@ -307,6 +307,11 @@ that part is rejected or its issue is closed unmerged, the next part stops at
 - **To stop** a job, close the issue or reject it with `/factory`. A rejection
   labels the issue `factory:rejected`, and later intakes check new issues
   against it; remove that label to undo it.
+- **To review an escalated job offline**, open `factory/jobs/<job>/review.html`.
+  The factory writes it when a job moves to needs-human: the branch diff
+  grouped by importance, each reviewer finding linked to its hunk. The
+  dashboard links to it. It has no scripts and loads nothing from the network,
+  and it isn't written when the secret scan finds a possible secret in the diff.
 
 ### What needs me?
 
@@ -333,7 +338,8 @@ comments. So set up a notification, or check two places instead:
   factory posts a report on the pinned issue labeled `factory:digest`. Its
   first line lists what needs you, for example
   `Needs you: #12 (needs-human, 2d), #15 (needs-info, 5h)`. A runner posts it
-  on its own; without one, the end of each `/factory run` posts it.
+  on its own; without one, the end of each `/factory run` posts it. Each
+  needs-human row names the job's review page path, `factory/jobs/<job>/review.html`.
 - **A saved search.** On your repo's Issues tab, search
   `is:open label:factory:needs-human,factory:needs-info` and save it.
 
@@ -703,7 +709,7 @@ children.
 | Something seems off | `factory/bin/doctor` lists each check as PASS, WARN or FAIL with the fix. |
 | `factory/bin/orchestrate` can't find an agent | `factory/bin/doctor` names the missing file in `factory/agents/`; `/factory-update` restores it. |
 | Claude doesn't offer `/factory-install` | The project needs a GitHub `origin`. If you declined before, `tools/factory-state reset` (in the plugin) brings the offer back. |
-| A job is stuck or escalated | `factory/bin/job summary`, then read the PR's evidence block and the latest `factory/jobs/<job>/decision.md`. |
+| A job is stuck or escalated | `factory/bin/job summary`, then read the PR's evidence block and the latest `factory/jobs/<job>/decision.md`. For an escalated job, open `factory/jobs/<job>/review.html` (the diff by importance, findings linked to hunks); `review_page_error` in `job.json` says why there is none. |
 | The runner isn't running | `factory/bin/runner status` shows the last runs and why it skipped. |
 | Nothing starts, `wait … daily budget` | The daily spend limit is reached; it clears as the last 24 hours roll over, or raise `budgets.daily_usd`. |
 
