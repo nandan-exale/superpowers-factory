@@ -610,6 +610,11 @@ file say so, and are yours to make.
   as usual but stops before merging. Review it, add `factory:risk-ok` to the
   issue and run `/factory run` again, or merge it yourself. The label covers
   the commit you reviewed: if the branch changes again, it stops again.
+- **The PR's own checks.** Before merging, the factory reads the job PR's
+  checks. A red one goes back to the builder with the failing log while rounds
+  remain, and to you on the last round. Running checks make the merge wait, up
+  to `watch.pr_max_minutes`, then the job stops for you. Workflows in
+  `watch.ignore_workflows` are ignored.
 - **Secrets.** The builder pushes with `factory/bin/job push`, which refuses
   to push added lines that look like private keys or tokens. Merge commits are
   scanned against their first parent. Private keys and AWS, GitHub, Anthropic
