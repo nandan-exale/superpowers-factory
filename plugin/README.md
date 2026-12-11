@@ -214,7 +214,9 @@ as shown, not from a local checkout: a local path is copied whole, `.git` and
 `.worktrees/` included.
 
 The factory itself still runs on Claude Code; other agents get the install,
-handoff and update skills. Codex runs the plugin's session hook only after you
+handoff and update skills. Cursor installs get the skills but not the
+session-start hook, because no confirmed Cursor equivalent of `SessionStart`
+exists yet. Codex runs the plugin's session hook only after you
 trust it with `/hooks`. Each agent also needs
 [Superpowers](#requirements) installed.
 

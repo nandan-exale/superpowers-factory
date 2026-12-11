@@ -13,11 +13,17 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))  # tests load this file by path, so its directory isn't on sys.path
+
+import jsonschema_lite  # noqa: E402
+
 TEST_WORKERS = 8  # more gains little: the tests contend for process spawning, not CPU
 FACTORY = Path("plugin/vendor/factory/factory")
 JSON_FILES = (
     ".claude/settings.json",
     "plugin/.claude-plugin/plugin.json",
+    "plugin/.cursor-plugin/plugin.json",
+    "scripts/schemas/cursor/plugin.schema.json",
     ".claude-plugin/marketplace.json",
     "plugin/vendor/factory/factory/config.json",
     "plugin/hooks/hooks.json",
@@ -49,6 +55,25 @@ def check_json(root, opts):
         if entry.get("name") == plugin.get("name") and entry.get("version") != plugin.get("version"):
             problems.append(f"marketplace.json version {entry.get('version')} "
                             f"!= plugin.json version {plugin.get('version')}")
+    return problems
+
+
+CURSOR_MANIFEST = "plugin/.cursor-plugin/plugin.json"
+CURSOR_SCHEMA = "scripts/schemas/cursor/plugin.schema.json"
+SHARED_FIELDS = ("name", "version", "license")  # the Cursor manifest must not drift from the Claude one
+
+
+def check_cursor_manifest(root, opts):
+    try:
+        manifest, schema, claude = (json.loads((root / rel).read_text(encoding="utf-8"))
+                                    for rel in (CURSOR_MANIFEST, CURSOR_SCHEMA, "plugin/.claude-plugin/plugin.json"))
+    except (OSError, ValueError) as exc:
+        return [str(exc)]
+    problems = [f"{CURSOR_MANIFEST}: {problem}" for problem in jsonschema_lite.validate(manifest, schema)]
+    for field in SHARED_FIELDS:
+        if manifest.get(field) != claude.get(field):
+            problems.append(f"{CURSOR_MANIFEST}: {field} {manifest.get(field)!r} "
+                            f"!= plugin/.claude-plugin/plugin.json {field} {claude.get(field)!r}")
     return problems
 
 
@@ -326,6 +351,7 @@ def check_tests(root, opts):
 CHECKS = [
     ("license", check_license),
     ("json", check_json),
+    ("cursor-manifest", check_cursor_manifest),
     ("config", check_config),
     ("frontmatter", check_frontmatter),
     ("compile", check_compile),

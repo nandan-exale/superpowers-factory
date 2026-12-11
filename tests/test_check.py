@@ -12,6 +12,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CHECK = REPO / "scripts" / "check"
 HOOK = REPO / "scripts" / "check-hook"
+CURSOR_MANIFEST = "plugin/.cursor-plugin/plugin.json"
+CURSOR_SCHEMA = "scripts/schemas/cursor/plugin.schema.json"
 CONFIG = "plugin/vendor/factory/factory/config.json"
 
 
@@ -100,6 +102,53 @@ class CheckTest(RepoCopyTest):
             return json.dumps(data, indent=2) + "\n"
         self.edit(".claude-plugin/marketplace.json", change)
         self.assertFails("json", "marketplace.json version 9.9.9")
+
+    def edit_json(self, rel, change):
+        def rewrite(text):
+            data = json.loads(text)
+            change(data)
+            return json.dumps(data, indent=2) + "\n"
+        self.edit(rel, rewrite)
+
+    def test_cursor_manifest_missing_required_field_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.pop("name"))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: name: required field missing")
+
+    def test_cursor_manifest_wrong_type_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(keywords="superpowers"))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: keywords: expected array, got str")
+
+    def test_cursor_manifest_wrong_nested_type_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(keywords=["a", 7]))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: keywords[1]: expected string, got int")
+
+    def test_cursor_manifest_forbidden_property_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(documentationUrl="https://example.com"))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: documentationUrl: property not allowed")
+
+    def test_cursor_manifest_forbidden_author_property_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data["author"].update(url="https://exale.ai/"))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: author.url: property not allowed")
+
+    def test_cursor_manifest_pattern_mismatch_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(name="Not Kebab"))
+        self.assertFails("cursor-manifest", f"{CURSOR_MANIFEST}: name: does not match pattern")
+
+    def test_cursor_manifest_version_mismatch_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(version="9.9.9"))
+        self.assertFails("cursor-manifest", "version '9.9.9' != plugin/.claude-plugin/plugin.json version")
+
+    def test_cursor_manifest_name_mismatch_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(name="other-name"))
+        self.assertFails("cursor-manifest", "name 'other-name' != plugin/.claude-plugin/plugin.json name")
+
+    def test_cursor_manifest_license_mismatch_fails(self):
+        self.edit_json(CURSOR_MANIFEST, lambda data: data.update(license="MIT"))
+        self.assertFails("cursor-manifest", "license 'MIT' != plugin/.claude-plugin/plugin.json license")
+
+    def test_cursor_manifest_unimplemented_schema_keyword_fails(self):
+        self.edit_json(CURSOR_SCHEMA, lambda schema: schema["properties"]["name"].update(maxLength=3))
+        self.assertFails("cursor-manifest", "keyword 'maxLength' is not implemented by the validator")
 
     def test_stale_known_hashes_fail(self):
         self.edit("plugin/vendor/factory/factory/bin/gate", lambda text: text + "# edited\n")

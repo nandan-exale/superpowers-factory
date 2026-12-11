@@ -10,6 +10,7 @@ REPO = Path(__file__).resolve().parents[1]
 RELEASE = REPO / "scripts/release"
 
 PLUGIN = '{\n  "name": "p",\n  "version": "0.2.0",\n  "keywords": ["a", "b"]\n}\n'
+CURSOR = '{\n  "name": "p",\n  "version": "0.2.0",\n  "logo": "icon.png"\n}\n'
 MARKET = '{\n  "name": "p",\n  "plugins": [ { "name": "p", "version": "0.2.0", "source": "./plugin" } ]\n}\n'
 CHANGELOG = "# Changelog\n\nIntro.\n\n## [0.2.0] - 2026-11-12\n\n### Added\n\n- old thing\n"
 HASHES_STUB = ("import pathlib\npathlib.Path('plugin/vendor').mkdir(parents=True, exist_ok=True)\n"
@@ -30,8 +31,10 @@ class ReleaseTest(unittest.TestCase):
         self.root = base / "r"
         (self.root / ".claude-plugin").mkdir(parents=True)
         (self.root / "plugin/.claude-plugin").mkdir(parents=True)
+        (self.root / "plugin/.cursor-plugin").mkdir(parents=True)
         (self.root / "scripts").mkdir()
         (self.root / "plugin/.claude-plugin/plugin.json").write_text(PLUGIN)
+        (self.root / "plugin/.cursor-plugin/plugin.json").write_text(CURSOR)
         (self.root / ".claude-plugin/marketplace.json").write_text(MARKET)
         (self.root / "CHANGELOG.md").write_text(CHANGELOG)
         (self.root / "scripts/known-hashes").write_text(HASHES_STUB)
@@ -59,11 +62,13 @@ class ReleaseTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(self.root / "scripts/release"), version],
                               cwd=self.root, capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
-    def test_release_bumps_both_versions_without_reformatting(self):
+    def test_release_bumps_all_three_versions_without_reformatting(self):
         res = self.release("0.3.0")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         plugin = (self.root / "plugin/.claude-plugin/plugin.json").read_text()
         self.assertEqual(plugin, PLUGIN.replace("0.2.0", "0.3.0"))
+        cursor = (self.root / "plugin/.cursor-plugin/plugin.json").read_text()
+        self.assertEqual(cursor, CURSOR.replace("0.2.0", "0.3.0"))
         market = json.loads((self.root / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(market["plugins"][0]["version"], "0.3.0")
 

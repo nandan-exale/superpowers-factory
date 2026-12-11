@@ -1,0 +1,14 @@
+{
+  "name": "superpowers-factory",
+  "displayName": "Superpowers Factory",
+  "description": "Hand Superpowers-approved specs and plans to an unattended software factory that builds each plan as one PR",
+  "version": "0.9.0",
+  "author": {
+    "name": "Exale"
+  },
+  "homepage": "https://github.com/nandan-exale/superpowers-factory#readme",
+  "repository": "https://github.com/nandan-exale/superpowers-factory",
+  "license": "GPL-3.0-only",
+  "logo": ".claude-plugin/icon.png",
+  "keywords": ["superpowers", "software-factory", "github-issues", "workflows"]
+}
