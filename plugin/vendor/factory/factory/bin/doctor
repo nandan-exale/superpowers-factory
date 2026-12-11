@@ -310,7 +310,7 @@ def agents_md_candidates(text):
         words = span.split()
         if not words:
             continue
-        candidate = span if len(words) == 1 else words[0]
+        candidate = words[0]
         if "/" not in candidate or candidate.startswith(("/", "~")) or NOT_A_PATH.search(candidate):
             continue
         resolved = Path(os.path.normpath(REPO / candidate))
@@ -328,7 +328,7 @@ def check_agents_md():
     for candidate in agents_md_candidates(path.read_text(encoding="utf-8-sig")):
         if (REPO / candidate).exists():
             continue
-        res = subprocess.run(["git", "check-ignore", "-q", candidate], cwd=REPO,
+        res = subprocess.run(["git", "check-ignore", "-q", "--", candidate], cwd=REPO,
                              capture_output=True, text=True)
         if res.returncode != 0:
             problems.append(warn(f"AGENTS.md names {candidate}, which doesn't exist"))

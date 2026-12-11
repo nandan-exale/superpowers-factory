@@ -418,6 +418,12 @@ class DoctorTest(unittest.TestCase):
         res = self.agents_md("`factory/jobs/` and `.worktrees/`\n")
         self.assertIn("PASS agents-md\n", res.stdout)
 
+    def test_agents_md_skips_missing_gitignored_paths_starting_with_dash(self):
+        with open(self.p.root / ".gitignore", "a") as f:
+            f.write("-x/\n")
+        res = self.agents_md("`-x/y`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
     def test_agents_md_of_this_repo_names_no_missing_path(self):
         doctor = load_script("doctor_agents_md", VENDOR / "factory" / "bin" / "doctor")
         doctor.REPO = VENDOR.parents[2]
