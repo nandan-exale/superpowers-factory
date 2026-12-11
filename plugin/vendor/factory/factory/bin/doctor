@@ -34,6 +34,9 @@ EXECUTABLES = ("factory/checks.sh", "factory/bin/job", "factory/bin/gate", "fact
 LABELS = ("factory", "factory:needs-info", "factory:needs-human", "factory:planned",
           "factory:learning", "factory:digest", "factory:revert", "factory:risk-ok",
           "factory:rejected")
+FENCE = re.compile(r"^\s*(```|~~~)")
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)")
+NOT_A_PATH = re.compile(r"://|[<>*{$]")
 TOP_LEVEL_KEY = re.compile(r"^([A-Za-z_-]+):")
 CHECKS_TAIL = 20
 CI = False
@@ -293,6 +296,50 @@ def check_claude_md():
     return []
 
 
+def agents_md_candidates(text):
+    """Repo paths named in inline code spans outside fenced blocks, in first-seen order."""
+    prose, fence = [], None
+    for line in text.splitlines():
+        marker = FENCE.match(line)
+        if fence is None and marker:
+            fence = marker.group(1)
+        elif fence is not None and marker and marker.group(1) == fence:
+            fence = None
+        elif fence is None:
+            prose.append(line)
+    found = {}
+    for ticks, span in CODE_SPAN.findall("\n".join(prose)):
+        if len(ticks) > 1:
+            continue  # a longer run is consumed so its closing backticks don't pair with the next span
+        span = span.strip()
+        words = span.split()
+        if not words:
+            continue
+        candidate = words[0]
+        if "/" not in candidate or candidate.startswith(("/", "~")) or NOT_A_PATH.search(candidate):
+            continue
+        resolved = Path(os.path.normpath(REPO / candidate))
+        if resolved != REPO and REPO not in resolved.parents:
+            continue
+        found[candidate] = None
+    return list(found)
+
+
+def check_agents_md():
+    path = REPO / "AGENTS.md"
+    if not path.is_file():
+        return []
+    problems = []
+    for candidate in agents_md_candidates(path.read_text(encoding="utf-8-sig")):
+        if (REPO / candidate).exists():
+            continue
+        res = subprocess.run(["git", "check-ignore", "-q", "--", candidate], cwd=REPO,
+                             capture_output=True, text=True)
+        if res.returncode != 0:
+            problems.append(warn(f"AGENTS.md names {candidate}, which doesn't exist"))
+    return problems
+
+
 def check_labels():
     gh = shutil.which("gh")
     if not gh:
@@ -471,6 +518,7 @@ CHECKS = [
     ("gitignore", check_gitignore),
     ("stop-hook", check_stop_hook),
     ("claude-md", check_claude_md),
+    ("agents-md", check_agents_md),
     ("labels", check_labels),
     ("paused", check_paused),
     ("runner", check_runner),
