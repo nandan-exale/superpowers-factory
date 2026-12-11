@@ -462,6 +462,20 @@ class SyncBaseTest(PipelineCase):
         s = self.only(self.resume_build("UPDATE-BRANCH: 004-x merge in progress\n"))
         self.assertIn(pipeline.prompts.finish_merge("main", []), s.prompt)
 
+    def test_a_failed_pr_check_is_handed_to_the_builder(self):
+        self.set(stage="build", round=2, sessions={"builder": "sess-1"}, ci_failed="round-1/ci-failures.md")
+        self.write("round-1/ci-failures.md", "## test\n\n```\nAssertionError: boom\n```\n")
+        s = self.only(self.p.builder("004-x", resuming=True))
+        for prompt in (s.prompt, s.fresh_prompt):
+            self.assertIn("CI failed", prompt)
+            self.assertIn("## test", prompt)
+            self.assertIn("AssertionError: boom", prompt)
+
+    def test_a_missing_ci_failures_file_adds_nothing(self):
+        self.set(stage="build", round=2, ci_failed="round-1/ci-failures.md")
+        s = self.only(self.p.builder("004-x", resuming=True))
+        self.assertNotIn("CI failed", s.prompt)
+
     def test_needs_human_spawns_no_builder(self):
         out = "004-x: needs-human: The job branch couldn't be synced with main:\n"
         self.assertEqual(self.resume_build(out), [])

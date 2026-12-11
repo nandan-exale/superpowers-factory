@@ -37,7 +37,7 @@ gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers sp
                      FAIL, once per job when failed gates reach advisor.gate_failures:
                      the advisor writes advice.md before the builder's next round
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
-approver           → APPROVE: sync origin/<base>, gate, gh pr merge
+approver           → APPROVE: read the PR's checks (red → builder, pending → wait), sync origin/<base>, gate, gh pr merge
                      ESCALATE: PR ready, decision as PR comment, label factory:needs-human
 ```
 

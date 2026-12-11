@@ -103,6 +103,20 @@ the build order, not a suggestion.
 - Rounds after the first: fix only the gate failure, the review findings or
   the feedback. Don't re-run the plan.
 
+## Bug reproduction
+
+When spec.md has a `## Reproduction` section and there is no `plan.md`, this
+job fixes a bug, and you reproduce it before you fix it.
+
+- The first commit of round 1 adds only a test that reproduces the bug, before
+  any fix.
+- That test fails on the code before the fix and passes after it. Run it
+  before you change any code and keep its failing output.
+- Record the test, the command and its failing result from before the fix in
+  build.md under `## Reproduction`.
+- When the repo has no runnable test for that area, say so under
+  `## Reproduction` and don't invent a test harness.
+
 ## Test
 
 While you work, run only the tests that cover what you changed: the test files
@@ -180,6 +194,11 @@ The files changed and what each change does.
 ## Acceptance criteria
 1. [x] <criterion>: <evidence>
 2. [x] ...
+
+## Reproduction
+Jobs whose spec.md has `## Reproduction` and no plan.md only: the reproduction
+test, the command you ran and its failing result before the fix. When the repo
+has no runnable test for that area, say so here.
 
 ## Plan tasks
 Planned jobs only: every task in plan.md, ticked when its commit is in.

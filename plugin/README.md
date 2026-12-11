@@ -105,9 +105,9 @@ agents.
 
    | Stage | Who | What happens |
    |---|---|---|
-   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is. Planned issues skip this; their plan is used as written. |
-   | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria (skipped for planned issues). |
-   | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. |
+   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. Planned issues skip this; their plan is used as written. |
+   | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria; bug specs include how to reproduce the bug (skipped for planned issues). |
+   | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. For a bug, the first commit is a test that reproduces it. |
    | gate | `factory/bin/gate` | Runs your `factory/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
    | review | reviewer agents | A code reviewer always; UX, UI and security reviewers when the change touches those areas. |
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
@@ -610,6 +610,11 @@ file say so, and are yours to make.
   as usual but stops before merging. Review it, add `factory:risk-ok` to the
   issue and run `/factory run` again, or merge it yourself. The label covers
   the commit you reviewed: if the branch changes again, it stops again.
+- **The PR's own checks.** Before merging, the factory reads the job PR's
+  checks. A red one goes back to the builder with the failing log while rounds
+  remain, and to you on the last round. Running checks make the merge wait, up
+  to `watch.pr_max_minutes`, then the job stops for you. Workflows in
+  `watch.ignore_workflows` are ignored.
 - **Secrets.** The builder pushes with `factory/bin/job push`, which refuses
   to push added lines that look like private keys or tokens. Merge commits are
   scanned against their first parent. Private keys and AWS, GitHub, Anthropic
