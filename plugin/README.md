@@ -293,10 +293,13 @@ A live dashboard: `cd factory && python3 -m http.server`, then open
 **Large plans.** When a plan has more tasks than
 `handoff.max_tasks_per_part` (8 by default), `/factory-handoff` proposes
 splitting it into parts and files one issue per part, in order. Each part is
-its own PR, carrying out only its task range. A part waits
-(`wait … depends #N` in `job queue`) until the part before it has merged; if
-that part is rejected or its issue is closed unmerged, the next part stops at
-`needs-human` so you can re-plan.
+its own PR, carrying out only its task range. A part's `factory-plan` block
+names the issues it builds on with `depends`, which may list several
+(`depends: #41, #43`) or, after part 1, be left out. A part waits
+(`wait … depends #N, …` in `job queue`) until every issue it lists has merged;
+parts with nothing to wait for run side by side, up to `concurrency`. If a
+listed issue is rejected or closed unmerged, the part stops at `needs-human`
+so you can re-plan.
 
 ### Approving and steering
 
