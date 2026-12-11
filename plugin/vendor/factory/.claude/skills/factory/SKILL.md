@@ -69,6 +69,7 @@ through the scripts. `factory/jobs/` is gitignored runtime state.
 <repo>/factory/jobs/<job-id>/round-<N>/review-<r>.md    one per routed reviewer
 <repo>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures
 <repo>/factory/jobs/<job-id>/decision.md                APPROVE or ESCALATE
+<repo>/factory/jobs/<job-id>/review.html                an offline page for an escalated job: the diff by importance, each finding linked to its hunk
 <repo>/factory/jobs/<job-id>/feedback-<k>.md            the user's feedback on an escalated job, or trusted PR comments
 <repo>/factory/jobs/<job-id>/runs/                      every agent run's prompt, log and cost
 <repo>/.worktrees/<job-id>/                    the job's worktree, on factory/<job-id>

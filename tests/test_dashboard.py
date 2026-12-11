@@ -36,5 +36,10 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("cost_known === false", self.html)
         self.assertIn("n/a (${job.runs} runs)", self.html)
 
+    def test_needs_human_jobs_link_to_their_review_page(self):
+        self.assertIn("job.stage === 'needs-human' && job.review_page", self.html)
+        self.assertIn('<a href="jobs/${esc(job.id)}/review.html" target="_blank" rel="noopener">review page</a>',
+                      self.html)
+
     def test_folders_without_job_json_are_skipped(self):
         self.assertIn(".filter(Boolean)", self.html)
