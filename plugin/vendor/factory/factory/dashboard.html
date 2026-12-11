@@ -406,6 +406,8 @@ const link = (url, text) =>
 function links(job) {
   const out = [link(job.issue_url, `issue #${job.issue}`)]
   if (job.pr) out.push(link(job.pr_url, `PR #${job.pr}`))
+  if (job.stage === 'needs-human' && job.review_page)
+    out.push(`<a href="jobs/${esc(job.id)}/review.html" target="_blank" rel="noopener">review page</a>`)
   return out.join('')
 }
 

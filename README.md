@@ -29,9 +29,10 @@ Working on the plugin itself? Read [`AGENTS.md`](AGENTS.md) and run
 - `plugin/`: everything users install, and the folder submitted to
   Anthropic's directory. Keep development files out of it.
 - `plugin/skills/`: the plugin's skills (`factory-install`, `factory-update`,
-  `factory-handoff`, `factory-uninstall`, and the bundled
+  `factory-handoff`, `factory-review`, `factory-uninstall`, and the bundled
   `agents-best-practices`, MIT-licensed, vendored with the modifications
   listed in its `SOURCE`).
+- `plugin/agents/`: the plugin's subagents (`factory-review-lens`, read-only).
 - `plugin/tools/`, `plugin/hooks/`: the plugin's session hook and update scripts.
 - `plugin/vendor/factory/`: the factory copied into projects. Commit 3a0b6bd is
   the unmodified import; every later commit is a modification (see

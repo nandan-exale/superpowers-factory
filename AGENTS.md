@@ -8,7 +8,7 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
 - `plugin/`: everything users install, and the folder submitted to Anthropic's
   directory. Development files (`tests/`, `scripts/`, `docs/`) stay outside it;
   `scripts/check`'s `plugin-folder` check enforces that.
-- `plugin/skills/factory-install`, `plugin/skills/factory-handoff`: this plugin's skills.
+- `plugin/skills/factory-install`, `plugin/skills/factory-handoff`, `plugin/skills/factory-review`: this plugin's skills.
 - `plugin/.cursor-plugin/plugin.json`: the Cursor manifest (skills only, no hook). Its name,
   version and license must equal the Claude manifest's; `scripts/check`'s `cursor-manifest`
   validates it against `scripts/schemas/cursor/plugin.schema.json` (Cursor's schema, vendored
@@ -20,8 +20,9 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   `factory/lib/runtimes/` holds the agent CLI adapters (`claude`, `codex`,
   `opencode`, `copilot`, `cursor`); `factory/agents/` the agents;
   `factory/lib/secretscan.py` holds the secret rules and scanner, and
-  `factory/lib/reporting.py` the report and digest, which `factory/bin/job` calls with
-  its helpers passed in.
+  `factory/lib/reporting.py` the report and digest, which `bin/job` calls with
+  its helpers passed in; `factory/lib/review_page.py` renders the escalated-job
+  review page (`review.html`), pure, from data `bin/job` gathers.
 - `tests/fixtures/runtimes/`: each CLI's output, recorded by hand from the real
   CLI (6b plan, Task 1); the adapter tests replay it.
 - `tests/`: stdlib `unittest`. `tests/factory_project.py` builds a throwaway
@@ -44,6 +45,10 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   compares with `tests/evals/baseline.json`. Their unit tests fake `claude` and `gh`.
 - `plugin/tools/factory-handoff-check`: the handoff skill's read-only pre-filing checks
   (`<spec> <plan>`); tested by `tests/test_handoff_check.py`.
+- `plugin/tools/factory-review-diff`: the `/factory-review` skill's read-only helper
+  (`<pr|branch>`): saves the diff and description to a temp folder; tested by
+  `tests/test_review_diff.py`. `plugin/agents/factory-review-lens.md` is the
+  read-only subagent (Read, Grep, Glob) that runs one reviewer lens on it.
 - `plugin/hooks/factory-learn.py`: the Stop hook that proposes AGENTS.md bullets from interactive sessions
   into `factory/jobs/session-learnings/pending.md`. It loads the plugin's own copy of
   `plugin/vendor/factory/factory/lib/session_learnings.py` (extraction, pending files, accept and

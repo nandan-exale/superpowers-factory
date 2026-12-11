@@ -74,6 +74,49 @@ class QueueDependsTest(BudgetCase):
         with self.assertRaises(self.job.Refused):
             self.job.dependency_state(7, {})
 
+    def part(self, n, depends):
+        body = BODY.format(sha=self.project.sha).replace("depends: #7\n", depends)
+        return {"number": n, "title": f"Widget #{n}", "body": body,
+                "labels": [{"name": "factory"}, {"name": "factory:planned"}]}
+
+    def test_parts_that_share_a_merged_dependency_start_together(self):
+        job = self.job.load(self.job_id)
+        job.update(stage="merged")
+        self.job.save(job)
+        self.job.CONCURRENCY = 2
+        self.issues = [self.part(9, "depends: #7\n"), self.part(10, "depends: #7\n")]
+        rows = {r[1]: r[0] for r in self.queue()}
+        self.assertEqual((rows["9"], rows["10"]), ("new", "new"))
+
+    def test_waits_while_any_dependency_is_pending_and_lists_only_those(self):
+        states = {5: "merged", 7: "pending"}
+        self.job.dependency_state = lambda issue, jobs: states[issue]
+        self.issues = [self.part(9, "depends: #5, #7\n")]
+        row = self.row(9)
+        self.assertEqual((row[0], row[-1]), ("wait", "depends #7"))
+        states[5] = "pending"
+        row = self.row(9)
+        self.assertEqual((row[0], row[-1]), ("wait", "depends #5, #7"))
+
+    def test_starts_once_every_dependency_merged(self):
+        self.job.dependency_state = lambda issue, jobs: "merged"
+        self.issues = [self.part(9, "depends: #5, #7\n")]
+        self.assertEqual(self.row(9)[0], "new")
+
+    def test_a_part_with_no_dependencies_starts(self):
+        self.issues = [self.part(9, "")]
+        self.assertEqual(self.row(9)[0], "new")
+
+    def test_a_dependency_at_or_above_the_part_counts_as_failed_without_asking_github(self):
+        views = []
+        base = self.job.gh_json
+        self.job.gh_json = lambda *args: (views.append(args) if args[:2] == ("issue", "view") else None,
+                                          base(*args))[1]
+        self.issues = [self.part(9, "depends: #12\n")]
+        self.assertEqual(self.row(9)[0], "new")
+        self.assertEqual(self.job.dependency_states(9, [12, 9], {}), {12: "failed", 9: "failed"})
+        self.assertEqual(views, [])
+
 
 PLAN = ("# Widget plan\n\n**Goal:** spin widgets.\n\n---\n\n"
         "### Task 1: Spin\n\nSpin it.\n\n### Task 2: Stop\n\nStop it.\n\n### Task 3: Wobble\n\nWobble it.\n")
@@ -146,6 +189,59 @@ class PlannedPartTest(BudgetCase):
     def test_a_whole_plan_job_gets_the_plan_unchanged(self):
         self.planned("")
         self.assertEqual(self.plan_md(), PLAN)
+
+    def stub_states(self, states):
+        self.job.dependency_state = lambda issue, jobs: states[issue]
+
+    def test_a_failed_dependency_among_several_is_refused(self):
+        self.stub_states({4: "merged", 5: "failed"})
+        out, job = self.planned("part: 2/2\ntasks: 2-3\ndepends: #4, #5\n")
+        self.assertIn("PLANNED: REFUSED dependency #5 didn't merge; re-plan or remove the dependency", out)
+        self.assertEqual(job["stage"], "needs-human")
+
+    def test_a_pending_dependency_among_several_is_refused(self):
+        self.stub_states({4: "merged", 5: "pending"})
+        out, job = self.planned("part: 2/2\ntasks: 2-3\ndepends: #4, #5\n")
+        self.assertIn("PLANNED: REFUSED dependency #5 hasn't merged yet", out)
+        self.assertNotIn("#4", out)
+        self.assertEqual(job["stage"], "needs-human")
+
+    def test_every_unmerged_dependency_is_named_in_block_order(self):
+        self.stub_states({5: "failed", 4: "pending", 6: "merged"})
+        out, job = self.planned("part: 2/2\ntasks: 2-3\ndepends: #5, #4, #6\n")
+        self.assertIn("PLANNED: REFUSED dependency #5 didn't merge, dependency #4 hasn't merged yet; "
+                      "re-plan or remove the dependency\n", out)
+        self.assertEqual(job["stage"], "needs-human")
+
+    def test_several_merged_dependencies_build(self):
+        self.stub_states({4: "merged", 5: "merged"})
+        out, job = self.planned("part: 2/2\ntasks: 2-3\ndepends: #4, #5\n")
+        self.assertIn(f"PLANNED: {self.job_id} → build", out)
+        self.assertEqual(job["stage"], "build")
+        self.assertIn("the parts it depends on (#4, #5) are already on the base branch.", self.plan_md())
+
+    def test_a_dependency_at_or_above_the_part_is_refused_as_failed(self):
+        out, job = self.planned("part: 2/2\ntasks: 2-3\ndepends: #7\n")
+        self.assertIn("PLANNED: REFUSED part 1 (#7) didn't merge; re-plan or remove the dependency", out)
+        self.assertEqual(job["stage"], "needs-human")
+
+    def test_an_independent_part_claims_nothing_about_earlier_tasks(self):
+        self.planned("part: 2/2\ntasks: 2-3\n")
+        plan, intake = self.plan_md(), (self.d / "intake.md").read_text()
+        self.assertIn(f"only tasks 2-3 of 3. The full plan is `docs/superpowers/plans/2026-11-12-widget.md` "
+                      f"at {self.sha[:12]}.\n", plan)
+        self.assertNotIn("earlier tasks", plan.lower())
+        self.assertIn("build only tasks 2-3 of 3. Other parts build the rest of the plan.", intake)
+        self.assertNotIn("earlier tasks", intake.lower())
+
+    def test_a_dependent_part_names_what_is_on_the_base_branch(self):
+        self.planned("part: 2/2\ntasks: 2-3\ndepends: #5\n")
+        plan, intake = self.plan_md(), (self.d / "intake.md").read_text()
+        self.assertIn("; the parts it depends on (#5) are already on the base branch.\n", plan)
+        self.assertNotIn("earlier tasks", plan.lower())
+        self.assertIn("build only tasks 2-3 of 3. The parts it depends on (#5) are already merged on the base "
+                      "branch; other parts build the rest of the plan.", intake)
+        self.assertNotIn("earlier tasks", intake.lower())
 
 
 if __name__ == "__main__":

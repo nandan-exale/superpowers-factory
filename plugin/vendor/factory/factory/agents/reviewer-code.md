@@ -48,6 +48,9 @@ rewrites files, such as `--fix`.
   It's a CHANGES finding tagged `scope-creep`, or `other:scope-creep` when
   `learning.tags` doesn't list it. Refactoring the change needs, and tests
   and docs for the behaviour that was asked for, are not scope creep.
+- **Deslop**: comments that narrate what the code does instead of why,
+  defensive code (checks, fallbacks, try/except) that no caller needs, and
+  wrappers that only forward to another call.
 - **Reuse**: it uses existing helpers, components and patterns instead of
   duplicating them.
 - **Conventions**: the repo's style as AGENTS.md and the neighbouring code show

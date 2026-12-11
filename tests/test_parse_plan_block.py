@@ -103,7 +103,26 @@ class PartKeysTest(unittest.TestCase):
 
     def test_part_tasks_and_depends(self):
         plan = self.job.parse_plan_block(self.block("part: 2/3\ntasks: 4-7\ndepends: #41\n"))
-        self.assertEqual((plan["part"], plan["tasks"], plan["depends"]), ((2, 3), (4, 7), 41))
+        self.assertEqual((plan["part"], plan["tasks"], plan["depends"]), ((2, 3), (4, 7), [41]))
+
+    def test_depends_lists_several_issues_in_block_order(self):
+        plan = self.job.parse_plan_block(self.block("part: 3/3\ntasks: 4-7\ndepends:  #43 ,#41\n"))
+        self.assertEqual(plan["depends"], [43, 41])
+        plan = self.job.parse_plan_block(self.block("part: 3/3\ntasks: 4-7\ndepends: #41, #43\n"))
+        self.assertEqual(plan["depends"], [41, 43])
+
+    def test_a_later_part_may_depend_on_nothing(self):
+        plan = self.job.parse_plan_block(self.block("part: 2/3\ntasks: 4-7\n"))
+        self.assertEqual(plan["depends"], [])
+
+    def test_bad_depends_items_are_refused(self):
+        for value in ("41", "#x", "#4,", "", "#4,,#5", "#4 #5"):
+            with self.assertRaisesRegex(self.job.Refused, "depends", msg=value):
+                self.job.parse_plan_block(self.block(f"part: 2/2\ntasks: 4-6\ndepends: {value}\n"))
+
+    def test_a_duplicate_dependency_is_refused(self):
+        with self.assertRaisesRegex(self.job.Refused, "depends.*#41"):
+            self.job.parse_plan_block(self.block("part: 2/2\ntasks: 4-6\ndepends: #41, #43, #41\n"))
 
     def test_whole_plan_has_none_of_them(self):
         plan = self.job.parse_plan_block(self.block())
@@ -114,7 +133,6 @@ class PartKeysTest(unittest.TestCase):
                                ("part: 1/2\ntasks: 5-2\n", "tasks"),
                                ("part: 1/2\n", "together"),
                                ("part: 1/2\ntasks: 1-3\ndepends: #4\n", "part 1"),
-                               ("part: 2/2\ntasks: 4-6\n", "depends"),
                                ("part: 2/2\ntasks: 4-6\ndepends: 41\n", "depends")):
             with self.assertRaisesRegex(self.job.Refused, message, msg=extra):
                 self.job.parse_plan_block(self.block(extra))
