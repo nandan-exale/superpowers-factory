@@ -34,6 +34,8 @@ worktree           → factory/<job-id> from origin/<base>
 spec-writer        → spec.md
 builder            → commits; the first push opens a draft PR "Closes #<n>"
 gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers spawned
+                     FAIL, once per job when failed gates reach advisor.gate_failures:
+                     the advisor writes advice.md before the builder's next round
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
 approver           → APPROVE: read the PR's checks (red → builder, pending → wait), sync origin/<base>, gate, gh pr merge
                      ESCALATE: PR ready, decision as PR comment, label factory:needs-human
@@ -64,6 +66,7 @@ through the scripts. `factory/jobs/` is gitignored runtime state.
 <repo>/factory/jobs/<job-id>/build.md
 <repo>/factory/jobs/<job-id>/round-<N>/checks.md        the gate's verdict for round N
 <repo>/factory/jobs/<job-id>/round-<N>/review-<r>.md    one per routed reviewer
+<repo>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures
 <repo>/factory/jobs/<job-id>/decision.md                APPROVE or ESCALATE
 <repo>/factory/jobs/<job-id>/feedback-<k>.md            the user's feedback on an escalated job, or trusted PR comments
 <repo>/factory/jobs/<job-id>/runs/                      every agent run's prompt, log and cost

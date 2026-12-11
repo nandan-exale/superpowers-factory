@@ -12,7 +12,7 @@ MANIFEST = "factory/manifest.json"
 KNOWN_HASHES = PLUGIN / "vendor" / "known-hashes.json"
 SETTINGS = "factory/runner-settings.json"
 AGENTS = ("intake", "spec-writer", "builder", "reviewer-code",
-          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner")
+          "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner", "advisor")
 LIB = ("factory/lib/runtimes/__init__.py", "factory/lib/runtimes/claude.py",
        "factory/lib/runtimes/codex.py", "factory/lib/runtimes/opencode.py",
        "factory/lib/runtimes/copilot.py", "factory/lib/runtimes/cursor.py",
@@ -37,7 +37,7 @@ FILES = (
     "factory/dashboard.html",
 )
 # Paths earlier versions installed and this one doesn't: /factory-update removes unedited copies.
-RETIRED = tuple(f".claude/agents/{name}.md" for name in AGENTS)
+RETIRED = tuple(f".claude/agents/{name}.md" for name in AGENTS if name != "advisor")
 
 
 def vendor_dir():

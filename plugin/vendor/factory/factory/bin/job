@@ -1040,6 +1040,16 @@ def agent_setting(where, setting):
     return dict(setting)
 
 
+def advisor_setting(setting):
+    """config.json `advisor`: a {tier, effort} setting plus gate_failures, the failed gates that call it in."""
+    require(isinstance(setting, dict) and set(setting) == {"tier", "effort", "gate_failures"},
+            f"advisor must be {{tier, effort, gate_failures}}, got {setting!r}")
+    n = setting["gate_failures"]
+    require(isinstance(n, int) and not isinstance(n, bool) and n >= 1,
+            f"advisor.gate_failures must be an integer of 1 or more, got {n!r}")
+    return agent_setting("advisor", {k: v for k, v in setting.items() if k != "gate_failures"})
+
+
 def resolve_setting(where, setting):
     """(model, effort, note) for the configured runtime. note says when the effort was lowered."""
     setting = agent_setting(where, setting)
@@ -2390,6 +2400,8 @@ def cmd_agent(job, role):
     """Print the model and effort the orchestrator passes when it spawns `role`."""
     if role == "intake":
         setting = agent_setting("agents.intake", CONFIG.get("agents", {}).get("intake"))
+    elif role == "advisor":
+        setting = advisor_setting(CONFIG.get("advisor"))
     elif not job["agents"]:
         die(f"{job['id']} isn't routed yet: run factory/bin/route {job['id']}")
     elif role in AGENT_ROLES:

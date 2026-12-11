@@ -94,7 +94,7 @@ class BuildTest(unittest.TestCase):
         # With CLAUDE_CODE_SUBPROCESS_ENV_SCRUB set, Claude Code 2.1.322 forces the permission mode to
         # default, ignoring dontAsk; without explicit allowedTools, reads outside the worktree (the
         # job folder) are refused and the spec writer can't write spec.md.
-        for role in ("intake", "spec-writer", "builder", "approver", "learner", "reviewer-code"):
+        for role in ("intake", "spec-writer", "builder", "approver", "learner", "advisor", "reviewer-code"):
             argv, _ = claude.build(self.run_for(role))
             self.assertEqual(argv[argv.index("--allowedTools") + 1], claude.tools(role), role)
 

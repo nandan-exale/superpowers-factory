@@ -17,13 +17,14 @@ JOB = {"id": "004-dark-mode", "worktree": "/r/.worktrees/004-dark-mode", "branch
 class AgentsTest(unittest.TestCase):
     def test_every_vendored_agent_loads(self):
         repo = PLUGIN / "vendor" / "factory"
-        for role in ("intake", "spec-writer", "builder", "approver", "learner",
+        for role in ("intake", "spec-writer", "builder", "approver", "learner", "advisor",
                      "reviewer-code", "reviewer-security", "reviewer-ux", "reviewer-ui"):
             a = agents.load(repo, role)
             self.assertIn(a["access"], ("read", "write"), role)
             self.assertFalse(a["body"].startswith("---"), role)
         self.assertEqual(agents.load(repo, "builder")["access"], "write")
         self.assertEqual(agents.load(repo, "reviewer-code")["access"], "read")
+        self.assertEqual(agents.load(repo, "advisor")["access"], "read")
 
     def test_bad_access_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +62,10 @@ class PromptsTest(unittest.TestCase):
         self.assertEqual(prompts.approve("H", 30, 2), "H PR: #30. Final round: 2.")
         self.assertEqual(prompts.gate_failed(1),
                          "The gate failed: read round-1/checks.md and checks.log, fix it, push, and update build.md.")
+        self.assertEqual(prompts.advise("H", [1, 2]),
+                         "H The gate failed in rounds 1, 2. Write advice.md for the next builder round.")
+        self.assertIn("An advisor reviewed the failed gates", prompts.advised("Do X.\n"))
+        self.assertTrue(prompts.advised("Do X.\n").endswith("Do X."))
         self.assertEqual(prompts.changes(1, 2), "Round 1 reviews are in round-1/. Address every VERDICT: CHANGES, "
                                                 "push, and update build.md for round 2.")
         self.assertEqual(prompts.learner(REPO, "missing-test", "missing-test"),

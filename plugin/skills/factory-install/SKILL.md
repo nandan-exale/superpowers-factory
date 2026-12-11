@@ -63,6 +63,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/agents/intake.md factory/agents/spec-writer.md factory/agents/builder.md \
     factory/agents/reviewer-code.md factory/agents/reviewer-security.md \
     factory/agents/reviewer-ux.md factory/agents/reviewer-ui.md factory/agents/approver.md factory/agents/learner.md \
+    factory/agents/advisor.md \
     factory/lib/runtimes/__init__.py factory/lib/runtimes/claude.py \
     factory/lib/runtimes/codex.py factory/lib/runtimes/opencode.py \
     factory/lib/runtimes/copilot.py factory/lib/runtimes/cursor.py \
