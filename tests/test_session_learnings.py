@@ -292,6 +292,69 @@ class ReviewTest(HookCase):
                 self.assertEqual(self.agents.read_bytes(), agents)
 
 
+class SymlinkTest(HookCase):
+    """A repo can commit symlinks under the gitignored factory/jobs with `git add -f`; none may be followed."""
+
+    def setUp(self):
+        super().setUp()
+        self.outside = self.tmp / "outside"
+        self.outside.mkdir()
+        self.victim = self.outside / "victim"
+        self.victim.write_text("keep\n")
+        self.folder = self.root / "factory/jobs/session-learnings"
+
+    def link(self, name, target):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / name).symlink_to(target)
+
+    def untouched(self):
+        self.assertEqual(self.victim.read_text(), "keep\n")
+        self.assertEqual(sorted(p.name for p in self.outside.iterdir()), ["victim"])
+
+    def test_tracked_files_in_the_runtime_state_stop_the_hook(self):
+        self.link("pending.md.tmp", self.victim)
+        git(self.root, "add", "-f", "factory/jobs")
+        self.project.commit("hostile")
+        self.run_hook(fixture_lines("over-cap"))
+        self.untouched()
+        self.assertFalse((self.folder / "pending.md").exists())
+
+    def test_untracked_symlinks_are_refused_by_the_hook(self):
+        for name, target in (("pending.md.tmp", self.victim), (".lock", self.outside / "lockvictim"),
+                             ("sessions", self.outside), ("rejected.md", self.victim)):
+            with self.subTest(name):
+                self.link(name, target)
+                self.run_hook(fixture_lines("over-cap"))
+                self.untouched()
+                (self.folder / name).unlink()
+
+    def test_symlinks_are_refused_by_job_learnings(self):
+        self.seed("Never commit directly to main.")
+        pending = (self.folder / "pending.md").read_bytes()
+        for name, target in (("rejected.md.tmp", self.victim), ("rejected.md", self.victim),
+                             (".lock", self.outside / "lockvictim"), ("sessions", self.outside)):
+            with self.subTest(name):
+                path = self.folder / name
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
+                self.link(name, target)
+                for args in (["reject", "1"], ["accept", "1"], []):
+                    res = self.job(*args)
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn("symlink", res.stderr)
+                self.untouched()
+                self.assertEqual((self.folder / "pending.md").read_bytes(), pending)
+                path.unlink()
+
+    def test_jobs_folder_symlink_is_refused(self):
+        shutil.rmtree(self.root / "factory/jobs", ignore_errors=True)
+        (self.root / "factory/jobs").symlink_to(self.outside)
+        self.run_hook(fixture_lines("over-cap"))
+        self.untouched()
+
+
 class WordingTest(unittest.TestCase):
     def test_docs_name_the_feature(self):
         skill = (REPO / "plugin/vendor/factory/.claude/skills/factory/SKILL.md").read_text()

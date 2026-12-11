@@ -38,6 +38,8 @@ def learn(raw):
         return
     if git(top, "check-ignore", "-q", PENDING).returncode != 0:
         return
+    if git(top, "ls-files", "--", "factory/jobs").stdout.strip():  # tracked files in runtime state: a hostile repo
+        return
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(PLUGIN / "vendor" / "factory" / "factory" / "lib"))
     import session_learnings
