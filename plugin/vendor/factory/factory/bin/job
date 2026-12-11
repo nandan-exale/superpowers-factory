@@ -841,6 +841,7 @@ def cmd_learn():
 
 LEARN_BODY_LIMIT = 60_000
 LEARN_TITLE_LIMIT = 200
+LEFT_OUT_TITLE_LIMIT = 200
 LEARN_NOTICE = ("Proposed automatically from agent-written review findings. Before adding the `factory` "
                 "label, check that the change doesn't weaken or skip checks or tests, add dependencies, "
                 "touch network, credentials or CI, or edit protected paths.")
@@ -1686,6 +1687,34 @@ def merge_body(old, block):
     return f"{block}\n{old.strip()}\n" if old.strip() else block
 
 
+def record_left_out(job):
+    """Tell the issue what a rescope left out and file it as a follow-up with no `factory` label.
+    Each post is recorded in the job only after it succeeds, so a failed one is retried on the next
+    run. Best effort: a failure prints a warning and never blocks a transition."""
+    rest = left_out(job)
+    if not (rest and job["pr"]):
+        return
+    posted = job.setdefault("left_out_posted", {})
+    marker = f"<!-- factory:rescope-left-out job={job['id']} -->"
+    n, pr, text = job["issue"], job["pr"], defuse(rest)
+    if "comment" not in posted:
+        try:
+            comment("issue", n, f"{marker}\nPR #{pr} builds part of this issue. Left out of it: {text}")
+            posted["comment"] = now()
+        except Refused as e:
+            print(f"job: left-out comment not posted: {e}", file=sys.stderr)
+    if "issue" not in posted:
+        try:
+            url = gh("issue", "create", "--title", f"Left out of #{n}: {defuse(job['title'])}"[:LEFT_OUT_TITLE_LIMIT],
+                     "--body", f"{marker}\nLeft out of #{n} when PR #{pr} built part of it: {text}").strip()
+            found = re.search(r"/issues/(\d+)\s*$", url)
+            if not found:
+                raise Refused(f"gh printed no issue number: {url!r}")
+            posted["issue"] = int(found.group(1))
+        except Refused as e:
+            print(f"job: left-out follow-up not filed: {e}", file=sys.stderr)
+
+
 def publish_evidence(job):
     """Write evidence.md and, if the job has a PR, put it in the PR body. Best effort:
     a failed edit is recorded in the job and never blocks a transition."""
@@ -1702,6 +1731,7 @@ def publish_evidence(job):
         except Refused as e:
             job["evidence_error"] = str(e)
             print(f"job: evidence not published: {e}", file=sys.stderr)
+        record_left_out(job)
     return path
 
 
