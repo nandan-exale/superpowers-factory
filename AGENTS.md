@@ -8,7 +8,7 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
 - `plugin/`: everything users install, and the folder submitted to Anthropic's
   directory. Development files (`tests/`, `scripts/`, `docs/`) stay outside it;
   `scripts/check`'s `plugin-folder` check enforces that.
-- `plugin/skills/factory-install`, `plugin/skills/factory-handoff`: this plugin's skills.
+- `plugin/skills/factory-install`, `plugin/skills/factory-handoff`, `plugin/skills/factory-review`: this plugin's skills.
 - `plugin/vendor/factory/`: the vendored factory, with edits. `factory/bin/job` is the
   job state machine; `factory/config.json` holds models, efforts and routing;
   `factory/bin/orchestrate` (with `factory/lib/orchestrator/`) is the
@@ -40,6 +40,10 @@ factory builds each approved plan as one PR. See `README.md` for what users do.
   compares with `tests/evals/baseline.json`. Their unit tests fake `claude` and `gh`.
 - `plugin/tools/factory-handoff-check`: the handoff skill's read-only pre-filing checks
   (`<spec> <plan>`); tested by `tests/test_handoff_check.py`.
+- `plugin/tools/factory-review-diff`: the `/factory-review` skill's read-only helper
+  (`<pr|branch>`): saves the diff and description to a temp folder; tested by
+  `tests/test_review_diff.py`. `plugin/agents/factory-review-lens.md` is the
+  read-only subagent (Read, Grep, Glob) that runs one reviewer lens on it.
 - `plugin/tools/factory-uninstall-settings`: removes only the factory's Stop hook from a
   project's `.claude/settings.json`; `plugin/skills/factory-uninstall/` is the
   `/factory-uninstall` skill that uses it.

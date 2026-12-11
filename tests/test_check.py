@@ -150,6 +150,11 @@ class CheckTest(RepoCopyTest):
                   lambda text: text.replace("name: builder\n", "name: builder\nmodel: opus\n", 1))
         self.assertFails("frontmatter", "plugin/vendor/factory/factory/agents/builder.md: sets model")
 
+    def test_plugin_agent_with_model_fails(self):
+        self.edit("plugin/agents/factory-review-lens.md",
+                  lambda text: text.replace("name: factory-review-lens\n", "name: factory-review-lens\nmodel: opus\n", 1))
+        self.assertFails("frontmatter", "plugin/agents/factory-review-lens.md: sets model")
+
     def test_skill_missing_description_fails(self):
         self.edit("plugin/skills/factory-install/SKILL.md",
                   lambda text: "\n".join(l for l in text.splitlines() if not l.startswith("description:")) + "\n")
