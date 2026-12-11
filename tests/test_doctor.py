@@ -409,6 +409,10 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("PASS agents-md\n", res.stdout)
         self.assertNotIn("IndexError", res.stdout)
 
+    def test_agents_md_finds_spans_after_a_double_backtick_span(self):
+        res = self.agents_md("``a `b` c`` then `docs/after.md`\n")
+        self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*docs/after\.md")
+
     def test_agents_md_reports_each_path_once(self):
         res = self.agents_md("`docs/gone.md`, `docs/gone.md`, `docs/gone.md`\n")
         self.assertEqual(res.stdout.count("WARN agents-md: "), 1, res.stdout)

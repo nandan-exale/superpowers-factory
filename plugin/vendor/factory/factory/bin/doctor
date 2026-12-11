@@ -35,7 +35,7 @@ LABELS = ("factory", "factory:needs-info", "factory:needs-human", "factory:plann
           "factory:learning", "factory:digest", "factory:revert", "factory:risk-ok",
           "factory:rejected")
 FENCE = re.compile(r"^\s*(```|~~~)")
-CODE_SPAN = re.compile(r"`([^`\n]+)`")
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)")
 NOT_A_PATH = re.compile(r"://|[<>*{$]")
 TOP_LEVEL_KEY = re.compile(r"^([A-Za-z_-]+):")
 CHECKS_TAIL = 20
@@ -308,7 +308,9 @@ def agents_md_candidates(text):
         elif fence is None:
             prose.append(line)
     found = {}
-    for span in CODE_SPAN.findall("\n".join(prose)):
+    for ticks, span in CODE_SPAN.findall("\n".join(prose)):
+        if len(ticks) > 1:
+            continue  # a longer run is consumed so its closing backticks don't pair with the next span
         span = span.strip()
         words = span.split()
         if not words:
