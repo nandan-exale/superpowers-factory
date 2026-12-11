@@ -1,0 +1,25 @@
+{
+  "protected_paths": [
+    "factory/checks.sh",
+    "factory/config.json"
+  ],
+  "risky_paths": [
+    ".github/workflows/**",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "**/pyproject.toml",
+    "**/requirements*.txt",
+    "**/poetry.lock",
+    "**/uv.lock",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/go.mod",
+    "**/go.sum",
+    "**/Gemfile",
+    "**/Gemfile.lock",
+    "Dockerfile",
+    "**/*.tf"
+  ]
+}
