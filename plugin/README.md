@@ -105,7 +105,7 @@ agents.
 
    | Stage | Who | What happens |
    |---|---|---|
-   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. Planned issues skip this; their plan is used as written. |
+   | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. If the work would add a dependency or change a `risky_paths` or `protected_paths` file, and the issue's `## Pre-approved by the author` list doesn't cover it, intake asks one numbered question per trigger before any build. Planned issues skip this; their plan is used as written. |
    | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria; bug specs include how to reproduce the bug (skipped for planned issues). |
    | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. For a bug, the first commit is a test that reproduces it. |
    | gate | `factory/bin/gate` | Runs your `factory/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
@@ -113,7 +113,9 @@ agents.
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
 
    A failed gate or a review asking for changes sends the job back to build,
-   up to `max_rounds` times.
+   up to `max_rounds` times. After `advisor.gate_failures` failed gates (2 by
+   default), a strong-tier `advisor` agent reads the failures once, and its
+   advice goes into the builder's next round.
 4. **Finish.** Every PR the factory sends to the approver or to you carries an
    **evidence block**: files changed, check output, acceptance criteria, each
    reviewer's verdict, and the cost and time spent. Jobs that need you are
@@ -263,6 +265,7 @@ install again:
 - "Hand this plan to the factory." Runs `/factory-handoff` on the plan you
   just approved.
 - `/factory run`. Builds every open issue labeled `factory`.
+- `/factory review <pr>`. Runs the factory's reviewers on a PR or branch, read-only.
 - `/factory what needs me?` Lists the jobs waiting on your decision.
 
 ---
@@ -283,7 +286,9 @@ install again:
 | `factory/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
 | `factory/bin/orchestrate run --dry-run [<n>]` | terminal | What `run` would start now; starts nothing. It still asks `job queue`, which marks merged jobs and catches up main. |
 | `/factory <anything>` | Claude Code | Ask about jobs, give feedback on an escalated PR, or describe a new feature. |
-| `factory/bin/doctor` | terminal | Checks the install. `--fast` skips running your checks. |
+| `factory/bin/doctor` | terminal | Checks the install. `--fast` skips running your checks. It also warns about paths named in AGENTS.md that don't exist. |
+| `/factory review <pr\|branch>` | Claude Code | Runs the factory's reviewer lenses on any PR or branch. Read-only: posts nothing to GitHub. |
+| `factory/bin/job learnings [accept\|reject <n>...]` | terminal | Lists the session learnings the Stop hook proposed. `accept` adds them to AGENTS.md, `reject` drops them for good. |
 | `factory/bin/job summary [--json]` | terminal | Table of jobs: stage, PR, cost against budget, time. `--json` prints the same facts as one JSON document. |
 | `factory/bin/job queue [--json]` | terminal | What `/factory run` would do with each issue right now. `--json` prints the rows as one JSON document. |
 
@@ -292,7 +297,9 @@ Each agent runs as its own `claude -p` process, started by
 log and cost.
 
 A live dashboard: `cd factory && python3 -m http.server`, then open
-<http://localhost:8000/dashboard.html>.
+<http://localhost:8000/dashboard.html>. On narrow screens the Needs human
+column comes first, and the Done column shows its six most recent jobs, with a
+button for the rest. Finished cards hide their round rows; the drawer keeps them.
 
 **Large plans.** When a plan has more tasks than
 `handoff.max_tasks_per_part` (8 by default), `/factory-handoff` proposes
@@ -307,7 +314,8 @@ so you can re-plan.
 
 ### Approving and steering
 
-- **To approve** an escalated PR, merge it on GitHub.
+- **To approve** an escalated PR, merge it on GitHub. When the factory sees a
+  person's merge, it fast-forwards your main checkout before the next job starts.
 - **To change it**, comment on the PR. Comments from you (and logins in
   `pr_feedback.allowed`) reach the builder automatically on the next run. You
   can also use `/factory <what to change>`.
@@ -390,6 +398,7 @@ change this file itself; edit it by hand and commit.
 | `labels` | `factory`, `factory:planned`, … | GitHub label names, if you need different ones. |
 | `digest` | `{"enabled": true, "hour": 9, "days": 1}` | `enabled`, `hour` (local, 0–23) and `days` (the period the digest covers). Set `enabled` to `false` to stop posting. |
 | `notify` | none | `{"command": [...]}`: a program and its arguments, run whenever a job moves to needs-human or needs-info. See "What needs me?". |
+| `hold_while_needs_human` | `false` | `true` makes new jobs wait while a job is in needs-human, so the next job starts from a base that includes the human-merged work. Resumed jobs are not held. |
 
 ### Models and effort
 
@@ -421,6 +430,17 @@ chosen per job by its risk:
   when intake says a change touches the UI or security.
 - See what an agent will run on: `factory/bin/job agent <job> <role>`.
 
+### The advisor
+
+```json
+"advisor": { "tier": "strong", "effort": "high", "gate_failures": 2 }
+```
+
+After `gate_failures` failed gates in one job, the advisor runs once. It
+reads the spec, the failing gate output and the builder's notes, and its
+advice goes into the builder's next round. Its cost counts against the job's
+budget.
+
 ### Budgets
 
 ```json
@@ -445,6 +465,21 @@ agents' token usage (`prices_usd_per_mtok`).
 
 Who, besides you (the `gh` account running the factory), may steer a job by
 commenting on its PR. Bots and everyone else are ignored.
+
+### Pre-approving decisions
+
+An issue can pre-approve the policy items it already asks for. Put a
+`## Pre-approved by the author` section in the body, one item per line:
+
+```markdown
+## Pre-approved by the author
+- add `serde_json` to Cargo.toml
+```
+
+The list counts only when its author is you or a login in
+`pr_feedback.allowed`; a list in any other body is ignored. Intake and the
+approver treat matching items as decided. A protected path is never
+covered by pre-approval.
 
 ### Learning loop
 
@@ -675,6 +710,10 @@ session transcript and the project's agent file (`AGENTS.md`, else
 gitignored. It never edits `AGENTS.md`. It makes no network or model calls: the
 bullets come from fixed rules, and any that look like a secret are dropped. It
 skips factory job sessions and projects without the factory.
+
+**When a job is rescoped.** If intake left part of an issue out, the job
+comments on its issue with that text, once, and files one follow-up issue for
+it. The follow-up has no `factory` label, so you decide whether to build it.
 
 **When you run `/factory-install`.** After you say yes, it writes into the
 project, and leaves the commit to you:

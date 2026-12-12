@@ -13,6 +13,34 @@ work too, and so does any plain issue labeled `factory`.
 /plugin install superpowers-factory@superpowers-factory
 ```
 
+## Why it helps software development
+
+Most of a feature's time goes to waiting: waiting to pick up the next task,
+waiting for a review, waiting for CI to go green. This plugin keeps that queue
+moving without giving up control of what ships.
+
+- **Design first.** The spec and plan are committed before any code is written,
+  so the build follows a plan you approved, not a guess.
+- **Work continues while you're away.** Jobs run unattended, one PR per issue,
+  and stop at their round limit or budget. Nothing merges without a check passing
+  and a reviewer's verdict.
+- **Every PR comes with evidence.** Check output, acceptance criteria, each
+  reviewer's verdict, and the cost and time spent, so you review decisions
+  rather than every line.
+- **Bugs get a failing test first.** A bug's first commit reproduces it, so the
+  fix is proven against the failure, not against the author's memory of it.
+- **Reviews you can run on anyone's PR.** `/factory review` applies the same
+  reviewer lenses to any pull request or branch, read-only.
+- **Mistakes stop repeating.** Recurring review findings become checks, and
+  corrections from your sessions become AGENTS.md bullets only when you accept
+  them.
+- **Your choice of agent.** It runs on Claude Code, Codex, OpenCode, GitHub
+  Copilot CLI or Cursor CLI.
+
+It fits best where the work is a steady queue of well-specified changes that a
+reviewer can check against acceptance criteria: features, bug fixes and refactors. It isn't a replacement for design judgement, and an
+issue whose key decision only its author can make comes back with questions.
+
 **The full guide is [`plugin/README.md`](plugin/README.md)**: how it works,
 setup, configuration, what it runs and sends, and troubleshooting.
 
