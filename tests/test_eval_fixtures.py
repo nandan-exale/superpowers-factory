@@ -17,7 +17,8 @@ class ShippedEvalsTest(unittest.TestCase):
     def test_every_case_is_valid_and_its_agent_resolves(self):
         cases = self.ev.load_cases(self.ev.EVALS)
         self.assertEqual(sorted(f"{a}/{c}" for a, c, _ in cases), [
-            "approver/disagreeing-reviews", "intake/accept", "intake/accept-bug",
+            "approver/approve-pre-approved-dependency", "approver/disagreeing-reviews",
+            "approver/escalate-dependency-not-pre-approved", "intake/accept", "intake/accept-bug",
             "intake/accept-pre-approved-dependency", "intake/needs-info",
             "intake/needs-info-new-dependency", "intake/needs-info-previously-rejected",
             "intake/reject", "intake/reject-already-implemented",
