@@ -3,6 +3,106 @@
 All notable changes to superpowers-factory. Newest first. `scripts/release`
 adds each new section.
 
+## [1.0.0] - 2026-12-12
+
+### Added
+
+- add plugin icon and banner images
+- add Cursor plugin manifest and validate it in scripts/check
+- release bumps the Cursor manifest; add tests and docs
+- advisor agent consulted once after repeated gate failures (vendored factory)
+- list the advisor agent, validate advisor config, add advisor tests
+- Stop hook proposes pending AGENTS.md bullets from session corrections
+- read the job PR's own checks before merging and send red ones back to the builder
+- intake marks bug issues; bug specs and builds reproduce before fixing
+- let plan parts depend on several issues or none, and wait for all of them
+- job summary/queue --json, orchestrate run --dry-run, help examples
+- review page for escalated jobs
+- show recent Done cards and surface Needs human first in the dashboard
+- intake asks before the build when a policy trigger is visible
+- post what a rescope left out on the issue and as a follow-up
+
+### Fixed
+
+- put scripts/ on sys.path so tests that load scripts/check by path can import the validator
+- hook skips repos that track files under factory/jobs; symlink regression tests
+- case-insensitive tracked-files guard; test the list error path
+- review page splits diff on newlines only; phone layout and focusable hunks
+- review page job id wraps at phone width
+
+### Changed
+
+- Merge pull request #92 from nandan-exale/release/0.9.0
+- docs: add spec for closing gaps found in the cursor/plugins survey
+- Add agents-md check to doctor
+- Fix stale bin/job path in AGENTS.md
+- Add deslop item to the code reviewer checklist
+- Add /factory-review: review a PR or branch with the reviewer lenses
+- Skip blank code spans in agents-md check
+- Pass -- to git check-ignore in agents-md check
+- Treat helper output and lens replies as untrusted in /factory-review
+- Merge pull request #104 from nandan-exale/factory/026-phase-1-ship-a
+- chore: refresh known hashes for the advisor
+- test: claude runtime gives the advisor its tools
+- vendor: add session learnings module and job learnings command
+- docs: PR checks in the README; refresh known hashes
+- test: cover the PR check read, the repair round and the wait bound
+- test: retired agents exclude the advisor, which never lived in .claude/agents
+- vendor: refuse symlinks under session-learnings, write temp files safely
+- Merge pull request #107 from nandan-exale/factory/031-phase-2-repair-loop
+- Merge remote-tracking branch 'origin/main' into factory/029-phase-1-learn-from
+- vendor: job learnings reports a refused state folder without a traceback
+- docs: README stage table covers the bug path
+- test: intake kind, reproduction wording and bug eval cases
+- docs: dependency lists in the README's Large plans; refresh known hashes
+- test: cover dependency lists in the parser, the queue and planned
+- Merge pull request #109 from nandan-exale/factory/032-phase-2-reproduce-bug
+- test: --json and --dry-run; README lists the new flags
+- Merge remote-tracking branch 'origin/main' into HEAD
+- Merge remote-tracking branch 'origin/main' into HEAD
+- test: review page; register, document and hash it
+- chore: regenerate known hashes after merging main
+- chore: regenerate known hashes after merging main
+- test: diff line splitting, viewport and hunk focus; refresh hashes
+- Merge pull request #106 from nandan-exale/factory/030-phase-2-advisor-escalation
+- Merge pull request #108 from nandan-exale/factory/029-phase-1-learn-from
+- Merge remote-tracking branch 'origin/main' into HEAD
+- chore: regenerate known hashes after merging main
+- Merge remote-tracking branch 'origin/main' into factory/034-phase-3-review-canvas
+- test: job id wrap; refresh hashes
+- Merge remote-tracking branch 'origin/main' into factory/028-phase-1-check-agents
+- Pair code span backticks by run length in agents-md check
+- Merge remote-tracking branch 'origin/main' into HEAD
+- Merge branch 'factory/028-phase-1-check-agents' of https://github.com/nandan-exale/superpowers-factory into factory/028-phase-1-check-agents
+- chore: regenerate known hashes after merging main
+- Merge pull request #105 from nandan-exale/factory/027-phase-1-run-factory
+- Merge pull request #111 from nandan-exale/factory/034-phase-3-review-canvas
+- Merge pull request #110 from nandan-exale/factory/033-phase-3-run-plan
+- Merge remote-tracking branch 'origin/main' into HEAD
+- chore: regenerate known hashes after merging main
+- docs: name factory/bin/job in the AGENTS.md map
+- docs: point the AGENTS.md map at the vendored review_page.py
+- docs: name factory/bin/job in the review page line
+- Merge pull request #103 from nandan-exale/factory/028-phase-1-check-agents
+- chore: regenerate known hashes after merging main
+- Merge remote-tracking branch 'origin/main' into factory/035-phase-3-make-factory
+- Merge pull request #112 from nandan-exale/factory/035-phase-3-make-factory
+- chore: refresh known hashes for the dashboard change
+- chore: refresh known hashes after rebasing onto main
+- docs: specs for intake policy questions and rescope follow-ups
+- test: intake eval cases for a new dependency with and without pre-approval
+- docs: README, tests and hashes for left-out follow-ups
+- docs: one-line alphabetical AGENTS.md Map
+- Merge pull request #117 from nandan-exale/factory/037-factory-record-rescoped-out
+- Merge remote-tracking branch 'origin/main' into factory/038-agents-md-map-conflicts
+- Merge remote-tracking branch 'origin/main' into factory/036-intake-ask-before-the
+- test: new-dependency eval fixtures no longer list tabulate already
+- Merge pull request #118 from nandan-exale/factory/038-agents-md-map-conflicts
+- Merge pull request #116 from nandan-exale/factory/036-intake-ask-before-the
+- docs: explain why the factory helps and document new features
+- test: approver evals for pre-approved and unapproved dependencies
+- chore: update software factory
+
 ## [0.9.0] - 2026-12-09
 
 ### Added
