@@ -74,6 +74,11 @@ In this project, also ESCALATE if the change:
 - bumps the plugin version or edits `.claude-plugin/` or
   `plugin/.claude-plugin/`.
 
+Issue.md may have a `## Pre-approved by the author` section: decisions the
+author already made, from a trusted author. An ESCALATE trigger that matches a
+listed item exactly is decided: approve it rather than escalating. Anything
+beyond what the item names still escalates.
+
 ## Write decision.md
 
 ```markdown
