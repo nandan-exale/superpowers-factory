@@ -105,5 +105,6 @@ class RevertForTest(RevertCase):
         self.assertEqual((saved["watch"]["state"], saved["watch"]["revert_pr"]), ("red", 44))
         comments = [c for c in self.calls if c[1] == "comment"]
         self.assertEqual({c[0] for c in comments}, {"pr", "issue"})
-        self.assertIn("factory/bin/job resume", comments[0][-1])
+        self.assertIn("`factory/bin/job resume` in the factory home", comments[0][-1])
+        self.assertNotIn(str(self.job.HOME), comments[0][-1])  # others read it: no path on this machine
         self.assertIn(f"WATCH: {job_id} red", out.getvalue())

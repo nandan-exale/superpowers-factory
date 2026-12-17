@@ -216,7 +216,9 @@ class DoctorTest(DoctorCase):
 
     def test_paused_is_a_warning_with_the_reason(self):
         self.p.write_home("factory/jobs/paused.json", json.dumps({"reason": "main is red", "time": "t"}))
-        self.assertIn("WARN paused: main is red", self.p.run("doctor", "--fast").stdout)
+        out = self.p.run("doctor", "--fast").stdout
+        self.assertIn("WARN paused: main is red", out)
+        self.assertIn(f"{self.p.factory}/bin/job resume clears it", out)
 
     def test_bad_safety_config_fails(self):
         cfg = json.loads((self.p.factory / "config.json").read_text())

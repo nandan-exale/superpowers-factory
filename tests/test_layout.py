@@ -29,6 +29,17 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(layout.worktrees_of(self.home), self.home / "worktrees")
         self.assertTrue(layout.is_home(self.home))
 
+    def test_commands_are_absolute_in_a_home_and_repo_relative_in_legacy(self):
+        self.write_repo_json({"repo": str(self.repo)})
+        self.assertEqual(layout.command(self.home, "bin/job resume"), f"{self.home}/factory/bin/job resume")
+        self.assertEqual(layout.command(self.repo, "bin/job resume"), "factory/bin/job resume")
+
+    def test_shared_commands_name_no_machine_path(self):
+        self.write_repo_json({"repo": str(self.repo)})
+        self.assertEqual(layout.shared_command(self.home, "bin/job resume"),
+                         "`factory/bin/job resume` in the factory home")
+        self.assertEqual(layout.shared_command(self.repo, "bin/job resume"), "`factory/bin/job resume`")
+
     def test_legacy_layout_is_the_repo_itself(self):
         self.assertEqual(layout.repo_of(self.repo), self.repo)
         self.assertEqual(layout.worktrees_of(self.repo), self.repo / ".worktrees")

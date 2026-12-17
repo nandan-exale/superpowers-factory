@@ -15,7 +15,9 @@ class PauseTest(BudgetCase):
 
     def test_pause_and_resume_round_trip(self):
         self.assertIsNone(self.job.paused())
-        self.assertIn("PAUSED: main is red", self.out(self.job.cmd_pause, "main is red"))
+        line = self.out(self.job.cmd_pause, "main is red")
+        self.assertIn("PAUSED: main is red", line)
+        self.assertIn(f"run {self.job.FACTORY}/bin/job resume after fixing", line)
         state = json.loads((self.job.JOBS / "paused.json").read_text())
         self.assertEqual((state["reason"], state["job"], state["sha"]), ("main is red", None, None))
         self.assertIn("RESUME: cleared main is red", self.out(self.job.cmd_resume))

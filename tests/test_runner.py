@@ -445,7 +445,7 @@ class LaunchAgentTest(RunnerCase):
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as exit_:
             module.cmd_install(False)
         self.assertEqual(exit_.exception.code, 1)
-        self.assertIn("no scheduler for Windows", err.getvalue())
+        self.assertIn(f"no scheduler for Windows; run `{self.p.factory}/bin/runner tick`", err.getvalue())
 
 
 class SecurityTest(RunnerCase):

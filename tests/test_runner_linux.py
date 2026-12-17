@@ -173,7 +173,7 @@ class DoctorLinuxTest(LinuxCase):
         texts = [m for level, m in problems if level == "WARN"]
         self.assertTrue(any("enable-linger" in t for t in texts))
         self.assertTrue(any("no runner token" in t for t in texts))
-        self.assertTrue(any("timer not active" in t for t in texts))
+        self.assertIn(f"runner timer not active; run {self.doctor.FACTORY}/bin/runner install", texts)
         self.assertFalse(any("Keychain" in t or "LaunchAgent" in t for t in texts))
 
     def test_missing_loginctl_and_systemctl_warn_instead_of_crashing(self):
