@@ -22,7 +22,7 @@ from factory_files import AGENTS, LIB  # noqa: E402
 sys.path.insert(0, str(VENDOR / "factory" / "lib"))
 import runtimes  # noqa: E402,F401
 
-# The launcher skill a legacy (in-repo) install also had, while the vendor still ships it.
+# The launcher skill a legacy (in-repo) install has; the vendor no longer ships it, so the harness writes a stand-in.
 LEGACY_SKILL = ".claude/skills/factory/SKILL.md"
 COPIED = (
     *(f"factory/agents/{name}.md" for name in AGENTS),
@@ -183,8 +183,11 @@ class InstalledProject:
         self.home.mkdir(exist_ok=True)
         self.fakebin.mkdir()
         self.toolbin.mkdir()
-        copied = (*COPIED, LEGACY_SKILL) if legacy and (VENDOR / LEGACY_SKILL).is_file() else COPIED
-        for rel in copied:
+        if legacy:
+            skill = self.home / LEGACY_SKILL
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text("---\nname: factory\ndescription: legacy launcher\n---\n")
+        for rel in COPIED:
             target = self.home / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(VENDOR / rel, target)

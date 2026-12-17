@@ -359,7 +359,7 @@ class SymlinkTest(HookCase):
 
 class WordingTest(unittest.TestCase):
     def test_docs_name_the_feature(self):
-        skill = (REPO / "plugin/vendor/factory/.claude/skills/factory/SKILL.md").read_text()
+        skill = (REPO / "plugin/skills/factory/SKILL.md").read_text()
         for text in ("factory/bin/job learnings", "learnings accept", "learnings reject"):
             self.assertIn(text, skill)
         readme = (REPO / "plugin/README.md").read_text()

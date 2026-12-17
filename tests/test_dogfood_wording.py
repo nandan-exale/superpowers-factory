@@ -3,7 +3,7 @@ from pathlib import Path
 
 VENDOR = Path(__file__).resolve().parents[1] / "plugin/vendor/factory"
 BUILDER = (VENDOR / "factory/agents/builder.md").read_text()
-SKILL = (VENDOR / ".claude/skills/factory/SKILL.md").read_text()
+SKILL = (VENDOR.parents[1] / "skills/factory/SKILL.md").read_text()
 
 
 class WordingTest(unittest.TestCase):
