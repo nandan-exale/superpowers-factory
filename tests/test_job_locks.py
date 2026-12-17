@@ -60,7 +60,7 @@ class JobLocksTest(unittest.TestCase):
         gh.chmod(0o755)
         (self.tmp / "driver.py").write_text(DRIVER)
         (self.tmp / "barrier").mkdir()
-        self.script = self.project.repo / "factory" / "bin" / "job"
+        self.script = self.project.factory / "bin" / "job"
         self.next_issue = 7
 
     def make_job(self, stage, **fields):

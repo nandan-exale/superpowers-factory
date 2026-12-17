@@ -34,7 +34,7 @@ class RoutingTestCase(unittest.TestCase):
 
     def edit_config(self, change):
         """Change the project's config.json and re-import bin/job. Call before any load()."""
-        path = self.project.repo / "factory" / "config.json"
+        path = self.project.factory / "config.json"
         config = json.loads(path.read_text())
         change(config)
         path.write_text(json.dumps(config))
@@ -185,7 +185,7 @@ class AgentTest(RoutingTestCase):
             "string": (lambda c: c["advisor"].update(gate_failures="2"), "advisor.gate_failures"),
             "bool": (lambda c: c["advisor"].update(gate_failures=True), "advisor.gate_failures"),
         }
-        path = self.project.repo / "factory" / "config.json"
+        path = self.project.factory / "config.json"
         shipped = path.read_text()
         for name, (change, message) in cases.items():
             with self.subTest(name):
@@ -197,7 +197,7 @@ class AgentTest(RoutingTestCase):
 
     def test_missing_tier_exits_naming_the_key(self):
         self.edit_config(lambda c: c["runtimes"]["claude"]["tiers"].pop("strong"))
-        res = subprocess.run([str(self.project.repo / "factory" / "bin" / "job"), "agent", self.job_id, "intake"],
+        res = subprocess.run([str(self.project.factory / "bin" / "job"), "agent", self.job_id, "intake"],
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 1)
         self.assertIn("runtimes.claude.tiers.strong isn't set", res.stderr)
@@ -206,7 +206,7 @@ class AgentTest(RoutingTestCase):
 class RouteWrapperTest(RoutingTestCase):
     def test_bin_route_runs_job_route(self):
         self.accept("low")
-        res = subprocess.run([str(self.project.repo / "factory" / "bin" / "route"), self.job_id],
+        res = subprocess.run([str(self.project.factory / "bin" / "route"), self.job_id],
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("code fast/medium", res.stdout)

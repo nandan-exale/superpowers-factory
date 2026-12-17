@@ -11,6 +11,10 @@ the broken edits can't skip the next run: with that marker present, checks run
 even on a clean tree. A pass removes the marker. Checks that run longer than
 FACTORY_STOP_HOOK_TIMEOUT seconds (default 540) are killed and don't block.
 
+Called as `stop-hook [--repo <dir>]`: the plugin's Stop hook passes the session's
+tree with --repo; without it the hook checks this install's repo. A --repo with no
+value, or one that isn't a directory, is an error (exit 1), never a silent fallback.
+
 checks.sh gets two variables only this hook sets: FACTORY_CHECKS_CONTEXT=stop-hook,
 and FACTORY_CHANGED_PATHS, the changed paths one per line. A project's checks.sh may
 use them to skip slow checks for a small change. The list is empty (so: run
@@ -26,8 +30,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-CHECKS = REPO / "factory" / "checks.sh"
+HOME = Path(__file__).resolve().parents[2]
+CHECKS = HOME / "factory" / "checks.sh"
+sys.path.insert(0, str(HOME / "factory" / "lib"))
+sys.dont_write_bytecode = True
+import layout  # noqa: E402
+
+
+def repo_from(argv):
+    """--repo <dir> (the plugin's Stop hook passes the session's tree), else this install's repo."""
+    if not argv:
+        return layout.repo_of(HOME)
+    if argv[0] != "--repo" or len(argv) != 2 or not Path(argv[1]).is_dir():
+        sys.exit(f"stop-hook: usage: stop-hook [--repo <dir>] ({' '.join(argv)!r} is not a repo directory)")
+    return Path(argv[1]).resolve()
+
+
+REPO = repo_from(sys.argv[1:])
 # Checks run project code, so they never see the runner's Claude credentials.
 SECRET_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 STAMP_NAME = "factory-stop-hook.pass"

@@ -21,9 +21,8 @@ LIB = ("factory/lib/runtimes/__init__.py", "factory/lib/runtimes/claude.py",
        "factory/lib/orchestrator/readonly.py", "factory/lib/orchestrator/pipeline.py",
        "factory/lib/orchestrator/loop.py", "factory/lib/secretscan.py", "factory/lib/reporting.py",
        "factory/lib/review_page.py",
-       "factory/lib/session_learnings.py")
+       "factory/lib/session_learnings.py", "factory/lib/layout.py", "factory/lib/state_hash.py")
 FILES = (
-    ".claude/skills/factory/SKILL.md",
     *(f"factory/agents/{name}.md" for name in AGENTS),
     *LIB,
     "factory/bin/orchestrate",
@@ -39,7 +38,8 @@ FILES = (
     "factory/dashboard.html",
 )
 # Paths earlier versions installed and this one doesn't: /factory-update removes unedited copies.
-RETIRED = tuple(f".claude/agents/{name}.md" for name in AGENTS if name != "advisor")
+RETIRED = (".claude/skills/factory/SKILL.md",
+           *(f".claude/agents/{name}.md" for name in AGENTS if name != "advisor"))
 
 
 def vendor_dir():

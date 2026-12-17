@@ -13,6 +13,11 @@ work too, and so does any plain issue labeled `factory`.
 /plugin install superpowers-factory@superpowers-factory
 ```
 
+The factory itself is copied to a per-project home outside your repo
+(`~/.superpowers-factory/<repo>-<hash8>/`). Your repo keeps only an AGENTS.md
+section, `CLAUDE.md` and a CI checks workflow. Installed an older version into
+the repo? Run `/factory-update`; it moves the install into the home.
+
 ## Why it helps software development
 
 Most of a feature's time goes to waiting: waiting to pick up the next task,
@@ -61,8 +66,8 @@ Working on the plugin itself? Read [`AGENTS.md`](AGENTS.md) and run
   `agents-best-practices`, MIT-licensed, vendored with the modifications
   listed in its `SOURCE`).
 - `plugin/agents/`: the plugin's subagents (`factory-review-lens`, read-only).
-- `plugin/tools/`, `plugin/hooks/`: the plugin's session hook and update scripts.
-- `plugin/vendor/factory/`: the factory copied into projects. Commit 3a0b6bd is
+- `plugin/tools/`, `plugin/hooks/`: the plugin's hooks (session, Stop, learning) and its home, migrate and update scripts.
+- `plugin/vendor/factory/`: the factory copied into each project's factory home. Commit 3a0b6bd is
   the unmodified import; every later commit is a modification (see
   `plugin/vendor/factory/NOTICE`).
 - `tests/`, `scripts/`, `docs/`: tests, maintainer tools, specs and plans.

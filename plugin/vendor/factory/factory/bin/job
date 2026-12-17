@@ -38,6 +38,7 @@ Usage:
   job push <job>                 the builder's push: scan, then push the job branch (nothing is pushed on a hit)
   job watch                      check base-branch CI for merged jobs; red → revert PR and pause
   job ensure-worktree <job>      recreate a missing worktree (fresh CI machines) from the job branch or the base
+  job relocate-worktrees         point every job's worktree at this install's worktrees folder (after a move)
   job update-branch <job>        merge origin/<base> into the job worktree outside the agent sandbox; a conflict
                                  is left for the builder, one in a protected file escalates
 
@@ -65,16 +66,19 @@ import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-FACTORY = REPO / "factory"
+HOME = Path(__file__).resolve().parents[2]
+FACTORY = HOME / "factory"
+sys.path.insert(0, str(FACTORY / "lib"))
+import layout  # noqa: E402  (factory/lib/layout.py: the repo and worktrees of this install)
+
+REPO = layout.repo_of(HOME)
+WORKTREES = layout.worktrees_of(HOME)
 JOBS = FACTORY / "jobs"
 BIN = FACTORY / "bin"
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 LABELS = CONFIG["labels"]
 BASE = CONFIG["base_branch"]
 MARKER = "<!-- factory -->"
-
-sys.path.insert(0, str(FACTORY / "lib"))
 import reporting  # noqa: E402  (factory/lib/reporting.py: report and digest)
 import review_page  # noqa: E402  (factory/lib/review_page.py: the escalated job's review page)
 import runtimes  # noqa: E402  (factory/lib/runtimes: each CLI's CAPS)
@@ -426,7 +430,7 @@ def paused():
     except FileNotFoundError:
         return None
     except (OSError, ValueError):
-        return {"reason": "paused.json is unreadable; run factory/bin/job resume", "job": None, "sha": None,
+        return {"reason": f"paused.json is unreadable; run {layout.command(HOME, 'bin/job resume')}", "job": None, "sha": None,
                 "time": "?"}
 
 
@@ -438,11 +442,11 @@ def pause(reason, job_id=None, sha=None):
 
 
 def paused_line(p):
-    return f"PAUSED: {p['reason']} (since {p['time']}; run factory/bin/job resume after fixing)"
+    return f"PAUSED: {p['reason']} (since {p['time']}; run {layout.command(HOME, 'bin/job resume')} after fixing)"
 
 
 def cmd_pause(reason):
-    require(reason.strip(), "give a reason: factory/bin/job pause <reason>")
+    require(reason.strip(), f"give a reason: {layout.command(HOME, 'bin/job pause <reason>')}")
     pause(reason.strip())
     print(paused_line(paused()))
 
@@ -505,7 +509,7 @@ def cmd_push(job):
         for hit in hits:
             print(f"SECRET: {hit}")
         print("Nothing was pushed. Remove the secret from your commits (amend or rebase; the branch "
-              "isn't pushed yet), then run factory/bin/job push again.")
+              f"isn't pushed yet), then run {layout.command(HOME, 'bin/job push')} {job['id']} again.")
         sys.exit(1)
     git(job, "push", "-u", "origin", job["branch"])
     print(f"PUSHED: {job['branch']}")
@@ -659,7 +663,7 @@ def open_revert_pr(job, failed):
     """Revert the merge on factory/revert-<id> in a throwaway worktree, push it, open a PR. Never merges."""
     sha, method = job["watch"]["sha"], CONFIG["merge_method"]
     branch = f"factory/revert-{job['id']}"
-    path = REPO / ".worktrees" / f"revert-{job['id']}"
+    path = WORKTREES / f"revert-{job['id']}"
     run_net(["git", "fetch", "origin", BASE])
     run(["git", "worktree", "add", "-q", "-b", branch, str(path), f"origin/{BASE}"])
     try:
@@ -678,7 +682,7 @@ def open_revert_pr(job, failed):
              "--title", f'Revert "{job["title"]}"',
              "--body", f"{MARKER}\nReverts #{job['pr']} ({sha[:7]}): {BASE} failed after it merged.\n\n{runs}\n\n"
                        f"The factory never merges this PR. Merge it, or fix {BASE} forward, "
-                       "then run `factory/bin/job resume`.").strip()
+                       f"then run {layout.shared_command(HOME, 'bin/job resume')}.").strip()
     m = re.search(r"/pull/(\d+)$", url)
     require(m, f"gh pr create printed {url!r}, not a PR URL")
     return int(m.group(1))
@@ -699,7 +703,7 @@ def revert_for(job, failed):
     body = (f"### Factory: {BASE} failed after this merged\n\n{runs}\n\n"
             + (f"Revert PR: #{revert_pr} (not merged automatically).\n\n" if revert_pr
                else f"No revert PR: {why}.\n\n")
-            + "The queue is paused; run `factory/bin/job resume` when the base branch is green.")
+            + f"The queue is paused; run {layout.shared_command(HOME, 'bin/job resume')} when the base branch is green.")
     for kind, number in (("pr", job["pr"]), ("issue", job["issue"])):
         try:
             comment(kind, number, body)
@@ -835,7 +839,7 @@ def cmd_learn():
         if len(jobs) < cfg["threshold"] or recently_filed(state.get(tag), cfg["window_days"]):
             continue
         path = write_evidence(tag, hits[tag], cfg["window_days"])
-        out.append(f"LEARN: {tag} ({len(jobs)} jobs) {path.relative_to(REPO)}")
+        out.append(f"LEARN: {tag} ({len(jobs)} jobs) {path.relative_to(HOME)}")
     print("\n".join(out) or "LEARN: none")
 
 
@@ -867,7 +871,7 @@ def cmd_learn_file(tag):
     if not TAG_NAME.fullmatch(tag):
         die(f"not a learning tag: {tag!r}")
     proposal = tag_dir(tag) / "proposal.md"
-    rel = proposal.relative_to(REPO)
+    rel = proposal.relative_to(HOME)
     if not proposal.exists():
         die(f"{rel} missing; spawn the learner first")
     lines = proposal.read_text().splitlines()
@@ -896,7 +900,7 @@ def cmd_learn_file(tag):
     room = max(0, LEARN_BODY_LIMIT - len(head) - len(tail))
     if len(evidence) > room:
         evidence = (close_fences(evidence[:room])
-                    + f"\n\n(truncated; full evidence in {evidence_path.relative_to(REPO)})")
+                    + f"\n\n(truncated; full evidence in {evidence_path.relative_to(HOME)})")
     else:
         evidence = close_fences(evidence)
     url = gh("issue", "create", "--title", f"Factory learning: {defuse(title)[:LEARN_TITLE_LIMIT]}",
@@ -921,10 +925,10 @@ def cmd_learnings(args):
         die("usage: job learnings [accept|reject <n>...]")
     try:
         if not args:
-            lines = session_learnings.listing(REPO)
+            lines = session_learnings.listing(session_learnings.Where(REPO, FACTORY))
             print("\n".join(lines) if lines else "LEARNINGS: none pending")
             return
-        bullets = getattr(session_learnings, action)(REPO, [int(n) for n in numbers])
+        bullets = getattr(session_learnings, action)(session_learnings.Where(REPO, FACTORY), [int(n) for n in numbers])
     except session_learnings.LearningsError as e:
         die(str(e))
     for bullet in bullets:
@@ -1887,7 +1891,7 @@ def advance(job, stage):
             f"{job['id']}: {old} → {stage} is not a legal transition")
     if stage == "merging":
         p = paused()
-        require(not p, f"the queue is paused: {p['reason'] if p else ''}; run factory/bin/job resume first")
+        require(not p, f"the queue is paused: {p['reason'] if p else ''}; run {layout.command(HOME, 'bin/job resume')} first")
     if old == "gate" and stage in {"build", "needs-human"} and gate_found_secrets(job):
         stop_for_human(job, SECRET_WHY)
         return job
@@ -1932,7 +1936,7 @@ def advance(job, stage):
         require(decision == want, f"intake.md says DECISION: {decision}, not {want}")
         title = f"### Factory intake: {decision}"
         if stage == "spec":
-            require(job["agents"], "route the job first: factory/bin/route " + job["id"])
+            require(job["agents"], f"route the job first: {layout.command(HOME, 'bin/route')} {job['id']}")
             i = job["intake"]
             title += f" (risk {i['risk']}, surfaces: {', '.join(i['surfaces']) or 'none'})"
         comment("issue", job["issue"], f"{title}\n\n{intake_body()}")
@@ -1984,7 +1988,7 @@ def advance(job, stage):
 
     elif old == "gate":
         checks = round_dir(job) / "checks.md"
-        require(checks.exists(), f"run the gate first: factory/bin/gate {job['id']}")
+        require(checks.exists(), f"run the gate first: {layout.command(HOME, 'bin/gate')} {job['id']}")
         h = header(checks)
         require(h.get("COMMIT") == git(job, "rev-parse", "HEAD").stdout.strip(),
                 "checks.md was written for another commit; run the gate again")
@@ -2105,6 +2109,24 @@ def cmd_ensure_worktree(job):
         stop_for_human(job, f"The job's worktree couldn't be recreated on this machine:\n\n```\n{e}\n```")
 
 
+def cmd_relocate_worktrees():
+    """Point every job's recorded worktree at WORKTREES/<id>, after /factory-update moves an install out of
+    the repo. Refuses while any old worktree still exists: its job would lose track of its work."""
+    jobs = all_jobs()
+    live = [j["worktree"] for j in jobs if j.get("worktree") and Path(j["worktree"]) != WORKTREES / j["id"]
+            and Path(j["worktree"]).exists()]
+    if live:
+        die("finish or remove these worktrees first: " + ", ".join(live))
+    moved = 0
+    for job in jobs:
+        target = str(WORKTREES / job["id"])
+        if job.get("worktree") and job["worktree"] != target:
+            save({**lock_job(job["id"]), "worktree": target})
+            unlock_job(job["id"])
+            moved += 1
+    print(f"RELOCATED: {moved} job(s) now use {WORKTREES}")
+
+
 def protected_conflicts(job, conflicts):
     """The conflicting files no agent may resolve: protected paths and the plan's own paths."""
     patterns = CONFIG["protected_paths"] + list(job.get("plan_paths") or [])
@@ -2207,7 +2229,7 @@ def cmd_create(number):
         "id": job_id, "issue": issue["number"], "title": issue["title"], "issue_url": issue["url"],
         "pr": None, "pr_url": None,
         "branch": f"factory/{job_id}",
-        "worktree": str(REPO / ".worktrees" / job_id),
+        "worktree": str(WORKTREES / job_id),
         "stage": "intake", "round": 0, "round_limit": CONFIG["max_rounds"],
         "intake": None, "agents": None, "gate": None, "reviews": {},
         "cost_usd": 0.0, "started": now(), "ended": None,
@@ -2368,7 +2390,7 @@ def sync_main():
 
 def cmd_merge(job):
     p = paused()
-    require(not p, f"the queue is paused: {p['reason'] if p else ''}; run factory/bin/job resume first")
+    require(not p, f"the queue is paused: {p['reason'] if p else ''}; run {layout.command(HOME, 'bin/job resume')} first")
     sync(job)
     if job["stage"] == "approve":
         save(advance(job, "merging"))
@@ -2546,7 +2568,7 @@ def cmd_agent(job, role):
     elif role == "advisor":
         setting = advisor_setting(CONFIG.get("advisor"))
     elif not job["agents"]:
-        die(f"{job['id']} isn't routed yet: run factory/bin/route {job['id']}")
+        die(f"{job['id']} isn't routed yet: run {layout.command(HOME, 'bin/route')} {job['id']}")
     elif role in AGENT_ROLES:
         setting = job["agents"][role]
     elif role.removeprefix("reviewer-") in job["agents"]["reviewers"] and role.startswith("reviewer-"):
@@ -2720,12 +2742,12 @@ def main(argv):
         elif cmd == "record-run" and len(args) == 2 and args[1] == "learner":
             if not TAG_NAME.fullmatch(args[0]):
                 die(f"not a learning tag: {args[0]!r}")
-            print(record_run(tag_dir(args[0]), "learner", sys.stdin.read()).relative_to(REPO))
+            print(record_run(tag_dir(args[0]), "learner", sys.stdin.read()).relative_to(HOME))
         elif cmd == "record-run" and len(args) == 2:
             job = resolve(args[0], lock=True)
             path = record_run(job_dir(job["id"]), args[1], sys.stdin.read())
             save(sync(job))
-            print(path.relative_to(REPO))
+            print(path.relative_to(HOME))
         elif cmd == "set-session" and len(args) == 3:
             job = resolve(args[0], lock=True)
             save({**job, "sessions": {**(job.get("sessions") or {}), args[1]: args[2]}})
@@ -2781,6 +2803,8 @@ def main(argv):
             cmd_push(resolve(args[0]))
         elif cmd == "watch" and not args:
             cmd_watch()
+        elif cmd == "relocate-worktrees" and not args:
+            cmd_relocate_worktrees()
         elif cmd == "ensure-worktree" and len(args) == 1:
             cmd_ensure_worktree(resolve(args[0], lock=True))
         elif cmd == "update-branch" and len(args) == 1:

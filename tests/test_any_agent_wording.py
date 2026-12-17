@@ -26,7 +26,7 @@ class AnyAgentWordingTest(unittest.TestCase):
 
     def test_install_asks_for_the_runtime_and_its_tiers(self):
         for word in ("claude, codex, opencode, copilot or cursor", "runtimes.<runtime>.tiers",
-                     "Stop hook only when the runtime is `claude`", "budgets.job_runs"):
+                     "other agents don't run Claude Code's hooks", "budgets.job_runs"):
             self.assertIn(word, INSTALL)
 
     def test_upstream_installer_names_the_runtime_keys(self):

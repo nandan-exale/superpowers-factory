@@ -78,6 +78,7 @@ class UpdateBranchTest(unittest.TestCase):
         self.assertEqual(self.stage(), "build")
 
     def test_conflict_in_a_protected_file_aborts_and_escalates(self):
+        self.job.CONFIG["protected_paths"] = ["factory/config.json"]
         self.commit_on_branch({"factory/config.json": "{}\n"}, "human edit")
         self.commit_on_main({"factory/config.json": '{"a": 1}\n'}, "main edit")
         head = git(self.wt, "rev-parse", "HEAD")

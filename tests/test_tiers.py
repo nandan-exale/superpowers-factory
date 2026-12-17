@@ -19,7 +19,7 @@ class TierCase(unittest.TestCase):
         self.project.set_issue("Build it.", labels=("factory",))
 
     def configure(self, **changes):
-        path = self.project.repo / "factory" / "config.json"
+        path = self.project.factory / "config.json"
         cfg = json.loads(path.read_text())
         for dotted, value in changes.items():
             node, *keys = [cfg, *dotted.split("__")]

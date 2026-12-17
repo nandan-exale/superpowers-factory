@@ -1,7 +1,9 @@
 import json
+import subprocess
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from installed_project import CHECKS_SH, InstalledProject, git
 
@@ -13,6 +15,7 @@ class StopHookTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
         self.p = InstalledProject(tmp.name)
 
     def hook(self, payload=None, stdin=None, **env):
@@ -48,6 +51,21 @@ class StopHookTest(unittest.TestCase):
         self.hook()
         self.assertEqual(self.p.checks_runs(), 2)
 
+    def test_repo_argument_checks_that_tree(self):
+        other = self.tmp / "other"
+        subprocess.run(["git", "clone", "-q", str(self.p.root), str(other)], check=True)
+        (other / "new.txt").write_text("x\n")
+        res = self.p.run("stop-hook", "--repo", str(other), stdin="{}")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.p.checks_runs(), 0)  # it ran in `other`, not in the main checkout
+        self.assertTrue((other / ".git" / "checks-runs").is_file())
+
+    def test_malformed_repo_argument_fails_loudly(self):
+        for args in (["--repo"], ["--repo", str(self.tmp / "missing")], ["--repo", str(self.p.root), "extra"], ["--bogus"]):
+            res = self.p.run("stop-hook", *args, stdin="{}")
+            self.assertEqual(res.returncode, 1, (args, res.stderr))
+            self.assertIn("usage: stop-hook [--repo <dir>]", res.stderr)
+
     def test_untracked_file_changes_key(self):
         self.edit()
         self.hook()
@@ -56,8 +74,8 @@ class StopHookTest(unittest.TestCase):
         self.assertEqual(self.p.checks_runs(), 2)
 
     def test_ignored_job_state_does_not_count(self):
-        self.p.write("factory/jobs/001-x/job.json", "{}\n")
-        self.p.write(".worktrees/001-x/file.txt", "x\n")
+        self.p.write_home("factory/jobs/001-x/job.json", "{}\n")
+        self.p.write_home("worktrees/001-x/file.txt", "x\n")
         res = self.hook()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.p.checks_runs(), 0)
@@ -98,7 +116,8 @@ class StopHookTest(unittest.TestCase):
             self.assertNotIn(name, seen)
 
     def test_missing_checks_does_not_block(self):
-        (self.p.root / "factory" / "checks.sh").unlink()
+        (self.p.factory / "checks.sh").unlink()
+        self.edit()
         res = self.hook()
         self.assertEqual(res.returncode, 0)
         self.assertIn("factory/checks.sh not found", res.stderr)

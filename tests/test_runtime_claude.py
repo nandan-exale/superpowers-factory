@@ -1,4 +1,5 @@
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugin"
 LIB = PLUGIN / "vendor" / "factory" / "factory" / "lib"
 FIXTURES = REPO / "tests" / "fixtures" / "runtimes" / "claude"
+VENDOR_SETTINGS = Path(__file__).resolve().parents[1] / "plugin/vendor/factory/factory/runner-settings.json"
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -44,7 +46,8 @@ class BuildTest(unittest.TestCase):
         self.runs.mkdir()
 
     def run_for(self, role, **extra):
-        return {"repo": self.repo, "job_id": "004-x", "role": role, "access": "read", "model": "opus",
+        return {"repo": self.repo, "factory": self.repo / "factory", "job_id": "004-x", "role": role,
+                "access": "read", "model": "opus",
                 "effort": "high", "system_path": self.runs / "s.system.md", "settings_dir": self.runs,
                 "stem": "s", "resume": None, "session_id": "11111111-1111-4111-8111-111111111111", **extra}
 
@@ -110,6 +113,26 @@ class BuildTest(unittest.TestCase):
         hooks = json.loads((self.runs / "s.settings.json").read_text())["hooks"]["Stop"]
         self.assertEqual(hooks, [{"hooks": [{"type": "command",
                                              "command": f'"{self.repo}/factory/bin/gate" --hook'}]}])
+
+    def test_relative_factory_rules_become_absolute_home_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            factory = Path(tmp).resolve() / "home" / "factory"
+            factory.mkdir(parents=True)
+            shutil.copy(VENDOR_SETTINGS, factory / "runner-settings.json")
+            data = claude.settings(factory, "builder")
+            home = factory.parent
+            deny, allow = data["permissions"]["deny"], data["permissions"]["allow"]
+            self.assertIn(f"Edit(/{home}/factory/bin/**)", deny)
+            self.assertIn(f"Write(/{home}/factory/checks.sh)", deny)
+            # The home's shared code and job records are the factory's, not an agent's to change.
+            for path in ("factory/lib/**", "factory/agents/**", "factory/jobs/*/job.json"):
+                for tool in ("Edit", "Write"):
+                    self.assertIn(f"{tool}(/{home}/{path})", deny)
+            self.assertIn(f"Bash({home}/factory/bin/job *)", allow)
+            self.assertIn(f"Bash(bash {home}/factory/checks.sh)", allow)
+            self.assertFalse([r for r in deny + allow if "./factory/" in r or "(factory/" in r])
+            hook = data["hooks"]["Stop"][-1]["hooks"][0]["command"]
+            self.assertEqual(hook, f'"{factory}/bin/gate" --hook')
 
     def test_resume_replaces_session_id(self):
         argv, _ = claude.build(self.run_for("builder", access="write", resume="abc"))

@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Move an in-repo factory install (factory/, .claude/skills/factory/) into the project's factory home.
+
+Usage (from the project): factory-migrate [--keep-home | --keep-repo]
+
+Copies the plugin's current factory into the home, then this project's adapted config.json, checks.sh,
+runner-settings.json, manifest.json and jobs/. Points every job's worktree at the home (through the home's
+bin/job), removes the in-repo copy with `git rm`, the Stop hook from .claude/settings.json and the two
+.gitignore lines, and leaves it all staged. Untracked files in factory/ other than jobs/ stay where they are
+and are listed. Refuses while a job worktree exists, while a tracked factory file it
+wouldn't carry over has uncommitted edits, and when the home already holds a factory/ (both copies
+are then left untouched, with the jobs each holds listed). In every mode, refuses while a factory run
+holds the orchestrate lock (and holds that lock itself for the whole move, so no run starts meanwhile),
+and while the old in-repo runner is scheduled (a LaunchAgent or systemd user timer running
+<repo>/factory/bin/runner, which the move deletes): run `<repo>/factory/bin/runner uninstall` first.
+Never commits.
+
+When both copies exist, the user picks one, and no job is deleted:
+--keep-home  keeps the home as it is: moves the repo's jobs to <home>/jobs-archive/from-repo/ and removes
+             the in-repo copy as above. Refuses while any tracked factory file has uncommitted edits.
+--keep-repo  moves the home's factory/ (jobs included) aside to <home>/factory-set-aside/, then moves the
+             in-repo copy in as above. Refuses while <home>/worktrees/ has anything in it.
+"""
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import factory_home  # noqa: E402
+from factory_files import FILES, vendor_dir  # noqa: E402
+
+CARRIED = ("factory/config.json", "factory/checks.sh", "factory/runner-settings.json", "factory/manifest.json")
+ARCHIVE = Path("jobs-archive") / "from-repo"
+SET_ASIDE = "factory-set-aside"
+IGNORED = ("/factory/jobs/", "/.worktrees/", "factory/jobs/", ".worktrees/")
+
+
+def die(message):
+    print(f"factory-migrate: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def git(top, *args):
+    res = subprocess.run(["git", *args], cwd=top, capture_output=True, text=True)
+    if res.returncode != 0:
+        die(f"git {' '.join(args)} failed: {res.stderr.strip()}")
+    return res.stdout
+
+
+def launchd_label(repo):
+    """The old runner's LaunchAgent label; must match label() in factory/bin/runner (a test keeps them equal)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(repo).lower()).strip("-")
+    return f"com.superpowers-factory.{slug}-{hashlib.sha256(str(repo).encode()).hexdigest()[:8]}"
+
+
+def systemd_unit(repo):
+    """The old runner's systemd unit name; must match unit_name() in factory/bin/runner."""
+    return f"factory-{hashlib.sha256(str(repo).encode()).hexdigest()[:12]}"
+
+
+def output(*argv):
+    if not shutil.which(argv[0]):
+        return ""
+    return subprocess.run(argv, capture_output=True, text=True).stdout
+
+
+def old_runner(top):
+    """The scheduler entry that runs this repo's in-repo factory/bin/runner, or None. Looks where
+    `runner install` writes (the plist, the systemd units) and asks the scheduler, as `runner status`
+    does, for one loaded without its file. An entry that runs another runner (the home's) isn't it."""
+    runner = str(top / "factory" / "bin" / "runner")
+    system = platform.system()
+    if system == "Darwin":
+        label = launchd_label(top)
+        plist = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+        texts = [plist.read_text(errors="replace") if plist.is_file() else "",
+                 output("launchctl", "print", f"gui/{os.getuid()}/{label}")]
+        where = f"the LaunchAgent {label}"
+    elif system == "Linux":
+        unit = systemd_unit(top)
+        service = Path.home() / ".config" / "systemd" / "user" / f"{unit}.service"
+        texts = [service.read_text(errors="replace") if service.is_file() else "",
+                 output("systemctl", "--user", "cat", f"{unit}.service")]
+        where = f"the systemd user timer {unit}.timer"
+    else:
+        return None
+    return where if any(runner in text for text in texts) else None
+
+
+def lock_file(repo):
+    """factory/bin/orchestrate's run lock for `repo`: in its git common dir, shared by every worktree."""
+    common = git(repo, "rev-parse", "--git-common-dir").strip()
+    return (Path(repo) / common / "factory-orchestrate.lock").resolve()
+
+
+@contextlib.contextmanager
+def run_locks(top, target):
+    """Hold the run lock of the repo's install and of the home's (when it has one) for the whole move, or
+    die if a run holds one. Both installs build the same repo, so they usually share one lock file."""
+    paths = {lock_file(top)}
+    try:
+        repo = json.loads((target / "repo.json").read_text(encoding="utf-8"))["repo"]
+    except (OSError, ValueError, KeyError, TypeError):
+        repo = None
+    if repo and (target / "factory").is_dir() and (Path(repo) / ".git").exists():
+        paths.add(lock_file(repo))
+    with contextlib.ExitStack() as stack:
+        for path in sorted(paths):
+            lock = stack.enter_context(open(path, "a"))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                die(f"a factory run is in progress (it holds {path}); wait for it to finish, then run this again")
+        yield
+
+
+def uncommitted_edits(top, carried=CARRIED):
+    """Tracked factory files changed since the last commit that the move wouldn't carry over: the home gets
+    the plugin's copy of them, so their edits would be lost."""
+    out = git(top, "status", "--porcelain", "-z", "--untracked-files=no", "--", "factory", ".claude/skills/factory")
+    paths, fields = set(), iter(out.split("\0"))
+    for entry in fields:
+        if not entry:
+            continue
+        paths.add(entry[3:])
+        if entry[0] in "RC" or entry[1] in "RC":  # a rename or copy: its source path is the next field
+            paths.add(next(fields))
+    return sorted(paths - set(carried))
+
+
+def job_ids(factory):
+    jobs = factory / "jobs"
+    return sorted(p.name for p in jobs.iterdir() if p.is_dir()) if jobs.is_dir() else []
+
+
+def refuse_two_copies(top, target):
+    ours, theirs = job_ids(top / "factory"), job_ids(target / "factory")
+    die(f"{top} already has a factory home at {target}, and an old copy in {top / 'factory'}. Neither was "
+        f"changed. Jobs in the repo: {', '.join(ours) or 'none'}; jobs in the home: {', '.join(theirs) or 'none'}. "
+        f"Keep one: run this again with --keep-home or --keep-repo. Neither deletes a job: the other copy's "
+        f"jobs go to {target / ARCHIVE} or {target / SET_ASIDE}.")
+
+
+def fill_home(top, home):
+    vendor = vendor_dir()
+    for rel in FILES:
+        if rel.startswith("factory/") and (vendor / rel).is_file():
+            (home / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(vendor / rel, home / rel)
+    for rel in CARRIED:
+        if (top / rel).is_file():
+            shutil.copy2(top / rel, home / rel)
+    if (top / "factory" / "jobs").is_dir():
+        shutil.copytree(top / "factory" / "jobs", home / "factory" / "jobs")
+    subprocess.run([sys.executable, str(home / "factory" / "bin" / "job"), "relocate-worktrees"], check=True)
+
+
+def clear_repo_copy(top):
+    """`git rm` the tracked copy; delete the jobs (now in the home) and caches; list whatever else is left."""
+    git(top, "rm", "-rqf", "--ignore-unmatch", "factory", ".claude/skills/factory")
+    factory = top / "factory"
+    if not factory.is_dir():
+        return []
+    shutil.rmtree(factory / "jobs", ignore_errors=True)
+    for cache in sorted(factory.rglob("__pycache__"), reverse=True):
+        shutil.rmtree(cache, ignore_errors=True)
+    for folder in sorted((p for p in factory.rglob("*") if p.is_dir()), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    if not any(factory.iterdir()):
+        factory.rmdir()
+        return []
+    return sorted(str(p.relative_to(top)) for p in factory.rglob("*") if p.is_file())
+
+
+def unhook(top):
+    subprocess.run([sys.executable, str(TOOLS / "factory-uninstall-settings"), str(top)], check=True,
+                   stdout=subprocess.DEVNULL)
+    if (top / ".claude" / "settings.json").exists():
+        git(top, "add", ".claude/settings.json")
+    gitignore = top / ".gitignore"
+    if gitignore.is_file():
+        lines = gitignore.read_text().splitlines(keepends=True)
+        kept = [line for line in lines if line.strip() not in IGNORED]
+        if kept != lines:
+            gitignore.write_text("".join(kept))
+            git(top, "add", ".gitignore")
+
+
+def busy(folder, base):
+    """What's in a job worktrees folder, relative to `base`."""
+    return sorted(str(p.relative_to(base)) for p in folder.iterdir()) if folder.is_dir() else []
+
+
+def keep_home(top, target):
+    if not (target / "factory" / "bin" / "job").is_file():
+        die(f"{target} has jobs but no factory to keep; use --keep-repo to move the repo copy in")
+    edited = uncommitted_edits(top, carried=())
+    if edited:
+        die("commit or undo these uncommitted changes first (removing the repo copy would drop them): "
+            + ", ".join(edited))
+    archive = target / ARCHIVE
+    ids = job_ids(top / "factory")
+    taken = [i for i in ids if (archive / i).exists()]
+    if taken:
+        die(f"{archive} already holds jobs with these ids; move them first: " + ", ".join(taken))
+    for job_id in ids:
+        archive.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(top / "factory" / "jobs" / job_id), str(archive / job_id))
+    finish(top, f"kept: {target}")
+    if ids:
+        print(f"the repo's jobs are archived in {archive}: " + ", ".join(ids))
+
+
+def keep_repo(top, target):
+    live = busy(target / "worktrees", target)
+    if live:
+        die("finish or remove these job worktrees in the home first: " + ", ".join(live))
+    aside = target / SET_ASIDE
+    if aside.exists():
+        die(f"{aside} already exists, from an earlier choice; move or delete it first")
+    (target / "factory").rename(aside)
+    try:
+        move(top, aside)
+    except BaseException:
+        if not (target / "factory").exists():
+            aside.rename(target / "factory")
+        raise
+    print(f"the home's earlier factory (with its jobs) is set aside in {aside}")
+
+
+def move(top, aside=None):
+    home = factory_home.create(top)
+    try:
+        fill_home(top, home)
+    except BaseException as exc:
+        # The repo copy is untouched; drop the half-made home copy so a rerun isn't refused.
+        shutil.rmtree(home / "factory", ignore_errors=True)
+        if aside is not None:
+            aside.rename(home / "factory")
+        if isinstance(exc, subprocess.CalledProcessError):
+            die("the home's bin/job couldn't move the jobs (above); nothing was changed in the repo")
+        raise
+    finish(top, f"moved: {home}")
+
+
+def finish(top, last):
+    left = clear_repo_copy(top)
+    unhook(top)
+    if left:
+        print("left in the repo (not factory files; move or delete them): " + ", ".join(left))
+    print("staged, not committed: review with `git status` and commit when ready")
+    print(last)
+
+
+def check_and_move(top, target, argv):
+    scheduled = old_runner(top)
+    if scheduled:
+        die(f"the old in-repo runner is still scheduled ({scheduled}), and the move deletes it; run "
+            f"`{top / 'factory' / 'bin' / 'runner'} uninstall` first, then this again")
+    live = busy(top / ".worktrees", top)
+    if live:
+        die("finish or remove these job worktrees first: " + ", ".join(live))
+    edited = uncommitted_edits(top)
+    if edited:
+        die("commit or undo these uncommitted changes first (the move would drop them): " + ", ".join(edited))
+    two = (target / "factory").exists()
+    if argv and not two:
+        die(f"no factory home at {target} to choose between; run without {argv[0]}")
+    if argv == ["--keep-home"]:
+        keep_home(top, target)
+    elif argv == ["--keep-repo"]:
+        keep_repo(top, target)
+    elif two:
+        refuse_two_copies(top, target)
+    else:
+        move(top)
+
+
+def main(argv):
+    if len(argv) > 1 or argv not in ([], ["--keep-home"], ["--keep-repo"]):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        top = factory_home.main_checkout(".")
+    except factory_home.NotARepo as exc:
+        die(str(exc))
+    if not (top / "factory" / "bin" / "job").is_file():
+        die("no factory/ in this repo; nothing to move")
+    target = factory_home.path_for(top)
+    with run_locks(top, target):  # before the checks: no run may start a job or tick between them and the move
+        check_and_move(top, target, argv)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -39,14 +40,34 @@ def sandbox_writes(data, dirs):
     return {**data, "sandbox": {**sandbox, "filesystem": fs}}
 
 
-def settings(repo, role, dirs=()):
-    """runner-settings.json for every agent, with `dirs` writable by its sandboxed commands; the
-    builder also gets the gate's Stop hook, which sends it back to work while checks.sh fails (it
-    was a hook in the builder's subagent frontmatter)."""
-    data = sandbox_writes(json.loads((repo / "factory" / "runner-settings.json").read_text()), dirs)
+def absolute_rules(data, factory):
+    """runner-settings names the factory's files relative to the repo (`Bash(factory/bin/job *)`,
+    `Edit(./factory/bin/**)`). They live in HOME, so each agent gets them as absolute rules; `//` starts
+    an absolute path in a Claude Code permission rule."""
+    home = Path(factory).parent
+
+    def fix(rule):
+        return (rule.replace("(./factory/", f"(/{home}/factory/")
+                    .replace("Bash(bash factory/", f"Bash(bash {home}/factory/")
+                    .replace("Bash(factory/", f"Bash({home}/factory/"))
+
+    perms = dict(data.get("permissions") or {})
+    for key in ("allow", "deny", "ask"):
+        if key in perms:
+            perms[key] = [fix(r) for r in perms[key]]
+    return {**data, "permissions": perms}
+
+
+def settings(factory, role, dirs=()):
+    """runner-settings.json for every agent, with the factory's rules made absolute and `dirs` writable by
+    its sandboxed commands; the builder also gets the gate's Stop hook, which sends it back to work while
+    checks.sh fails (it was a hook in the builder's subagent frontmatter)."""
+    factory = Path(factory)
+    data = json.loads((factory / "runner-settings.json").read_text())
+    data = sandbox_writes(absolute_rules(data, factory), dirs)
     if role != "builder":
         return data
-    hook = {"type": "command", "command": f'"{repo}/factory/bin/gate" --hook'}
+    hook = {"type": "command", "command": f'"{factory}/bin/gate" --hook'}
     hooks = dict(data.get("hooks") or {})
     hooks["Stop"] = [*hooks.get("Stop", []), {"hooks": [hook]}]
     return {**data, "hooks": hooks}
@@ -54,7 +75,7 @@ def settings(repo, role, dirs=()):
 
 def build(run):
     path = run["settings_dir"] / f"{run['stem']}.settings.json"
-    path.write_text(json.dumps(settings(run["repo"], run["role"], writable_dirs(run)), indent=2) + "\n")
+    path.write_text(json.dumps(settings(run["factory"], run["role"], writable_dirs(run)), indent=2) + "\n")
     # No user settings: a user's `ask` rule (say Bash(git commit:*)) beats our allow, and with no
     # one to answer it the call is denied. runner-settings carries the deny rules agents need.
     argv = [BINARY, "-p", "--output-format", "json", "--model", run["model"], "--effort", run["effort"],

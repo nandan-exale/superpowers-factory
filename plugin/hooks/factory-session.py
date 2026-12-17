@@ -25,11 +25,19 @@ UPDATE = (
     "superpowers-factory: the software factory installed in this project is older than the plugin. "
     "Once in this session, offer to run /factory-update (it shows every change and never commits)."
 )
+MOVE = ("superpowers-factory: this project has the software factory inside the repo (factory/). The plugin "
+        "now keeps it in a factory home outside the repo. Once in this session, offer to run /factory-update, "
+        "which moves it (it shows every change and never commits).")
+BOTH = ("superpowers-factory: this project has a factory home and also an old copy of the factory inside the "
+        "repo (factory/). The factory uses its home and ignores the in-repo copy. Once in this session, tell the "
+        "user and offer to run /factory-update: it shows the jobs each copy holds and lets them choose which copy "
+        "to keep (it never deletes a job and never commits).")
 HANDOFF = (
     "superpowers-factory: this project has the software factory. When superpowers:writing-plans "
     "offers its execution choice, add a third option: \"3. Factory — file this plan as a "
     "factory:planned issue and let the factory build it unattended (/factory-handoff)\". If the user "
-    "picks it, invoke the factory-handoff skill. factory/bin/doctor checks the install; "
+    "picks it, invoke the factory-handoff skill. The factory home's bin/doctor checks the install "
+    "(`factory-home` prints the home); "
     "/factory-uninstall removes it."
 )
 
@@ -55,15 +63,23 @@ def context(start):
     top = Path(git(start, "rev-parse", "--show-toplevel").stdout.strip())
     if github_host(git(top, "remote", "get-url", "origin").stdout.strip()) != "github.com":
         return None
-    if not (top / "factory" / "bin" / "job").is_file():
+    import factory_home
+
+    home = factory_home.find(top)
+    legacy = (top / "factory" / "bin" / "job").is_file()
+    if home is None and not legacy:
         common = top / git(top, "rev-parse", "--git-common-dir").stdout.strip()
         return None if (common / "factory-declined").exists() else INSTALL
+    if home is None:
+        return f"{MOVE}\n\n{HANDOFF}"
     try:
-        installed = json.loads((top / MANIFEST).read_text(encoding="utf-8")).get("vendor_hash")
+        installed = json.loads((home / MANIFEST).read_text(encoding="utf-8")).get("vendor_hash")
     except (OSError, ValueError, AttributeError):
         installed = None
-    current = vendor_hash()
-    return HANDOFF if installed == current else f"{UPDATE}\n\n{HANDOFF}"
+    notices = [BOTH] if legacy else []
+    if installed != vendor_hash():
+        notices.append(UPDATE)
+    return "\n\n".join([*notices, HANDOFF])
 
 
 def main():

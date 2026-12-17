@@ -5,6 +5,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -29,20 +30,20 @@ def git(cwd, *args):
     return res.stdout.strip()
 
 
-_TEMPLATE = None
+_TEMPLATES = {}
 
 
-def _template():
-    global _TEMPLATE
-    if _TEMPLATE is None:
+def _template(home):
+    if home not in _TEMPLATES:
         tmp = tempfile.TemporaryDirectory(prefix="factory-project-template-")
         atexit.register(tmp.cleanup)
         root = Path(tmp.name).resolve()
         project = FactoryProject.__new__(FactoryProject)
         project.origin, project.repo = root / "origin.git", root / "project"
+        project.home = root / "home" if home else project.repo
         project._build(root)
-        _TEMPLATE = project
-    return _TEMPLATE
+        _TEMPLATES[home] = project
+    return _TEMPLATES[home]
 
 
 def plan_body(commit, spec=SPEC_PATH, plan=PLAN_PATH, risk="medium", surfaces="[ui]"):
@@ -55,11 +56,13 @@ def plan_body(commit, spec=SPEC_PATH, plan=PLAN_PATH, risk="medium", surfaces="[
 
 
 class FactoryProject:
-    def __init__(self, root):
+    def __init__(self, root, home=True):
+        """`home=True` installs the factory in root/home, outside the repo, as /factory-install leaves it;
+        `home=False` builds the old in-repo install, where home is the repo."""
         root = Path(root).resolve()
         self.origin = root / "origin.git"
         self.repo = root / "project"
-        template = _template()
+        template = _template(home)
         shutil.copytree(template.origin, self.origin, symlinks=True)
         shutil.copytree(template.repo, self.repo, symlinks=True)
         config = self.repo / ".git" / "config"
@@ -68,6 +71,24 @@ class FactoryProject:
         self.gh_calls = []
         self.issue = None
         self.rejections = []
+        self.home = self.repo
+        if home:
+            self.home = root / "home"
+            shutil.copytree(template.home, self.home, symlinks=True)
+            (self.home / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
+        self.factory = self.home / "factory"
+
+    def place_home(self, homes_root):
+        """Move this project's home to where factory-home looks under homes_root; return the env."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "tools"))
+        import factory_home
+        homes_root = Path(homes_root)
+        homes_root.mkdir(parents=True, exist_ok=True)
+        target = homes_root / factory_home.key(self.repo)
+        self.home.rename(target)
+        self.home, self.factory = target, target / "factory"
+        (target / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
+        return {"FACTORY_HOME_ROOT": str(homes_root)}
 
     def _build(self, root):
         """The ~10 git calls a project costs; done once per process, then copied."""
@@ -76,13 +97,14 @@ class FactoryProject:
         git(root, "clone", "-q", str(self.origin), str(self.repo))
         git(self.repo, "config", "user.email", "test@example.com")
         git(self.repo, "config", "user.name", "Test")
-        (self.repo / "factory" / "bin").mkdir(parents=True)
+        factory = self.home / "factory"
+        (factory / "bin").mkdir(parents=True)
         for script in ("job", "route"):
-            shutil.copy(VENDOR / "factory" / "bin" / script, self.repo / "factory" / "bin" / script)
+            shutil.copy(VENDOR / "factory" / "bin" / script, factory / "bin" / script)
         # job imports the runtime adapters for their CAPS.
-        shutil.copytree(VENDOR / "factory" / "lib", self.repo / "factory" / "lib",
+        shutil.copytree(VENDOR / "factory" / "lib", factory / "lib",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy(VENDOR / "factory" / "config.json", self.repo / "factory" / "config.json")
+        shutil.copy(VENDOR / "factory" / "config.json", factory / "config.json")
         for path, text in ((SPEC_PATH, SPEC_TEXT), (PLAN_PATH, PLAN_TEXT)):
             target = self.repo / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -111,7 +133,7 @@ class FactoryProject:
 
     def load_job(self):
         """Import this project's bin/job as a module with gh faked out."""
-        path = self.repo / "factory" / "bin" / "job"
+        path = self.factory / "bin" / "job"
         loader = importlib.machinery.SourceFileLoader(f"factory_job_{id(self)}", str(path))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         mod = importlib.util.module_from_spec(spec)

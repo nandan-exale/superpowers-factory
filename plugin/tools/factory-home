@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Print this project's factory home.
+
+Usage (inside the project or one of its worktrees):
+  factory-home            the installed home; exit 1 when the factory isn't installed
+  factory-home --path     where the home is or would be
+  factory-home --create   create it and write repo.json, then print it
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_home  # noqa: E402
+
+
+def main(argv):
+    try:
+        if argv == ["--create"]:
+            print(factory_home.create("."))
+            return 0
+        if argv == ["--path"]:
+            print(factory_home.path_for("."))
+            return 0
+        if argv:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        home = factory_home.find(".")
+    except factory_home.NotARepo:
+        print("factory-home: not inside a git repository", file=sys.stderr)
+        return 1
+    if home is None:
+        print("factory-home: the factory isn't installed for this project; run /factory-install", file=sys.stderr)
+        return 1
+    print(home)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

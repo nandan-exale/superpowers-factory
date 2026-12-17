@@ -1,13 +1,13 @@
-"""Agent prompts: factory/agents/<role>.md, frontmatter (name, description, access) then the body."""
+"""Agent prompts: <factory>/agents/<role>.md, frontmatter (name, description, access) then the body."""
 
 from pathlib import Path
 
 ACCESS = ("read", "write")
 
 
-def load(repo, role):
+def load(factory, role):
     """{"access": "read" | "write", "body": prompt text}; ValueError for a malformed file."""
-    path = Path(repo) / "factory" / "agents" / f"{role}.md"
+    path = Path(factory) / "agents" / f"{role}.md"
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         raise ValueError(f"{path}: no --- frontmatter block")

@@ -163,7 +163,7 @@ class GateScanTest(ScanCase):
 
     def setUp(self):
         super().setUp()
-        target = self.project.repo / "factory/bin/gate"
+        target = self.project.factory / "bin/gate"
         target.write_bytes((VENDOR / "factory/bin/gate").read_bytes())
         loader = importlib.machinery.SourceFileLoader(f"gate_{id(self)}", str(target))
         self.gate = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
@@ -176,7 +176,7 @@ class GateScanTest(ScanCase):
     def test_scan_runs_while_the_job_is_locked(self):
         self.commit({"conf.py": SAMPLES["aws access key"] + "\n"})
         self.job.load("001-x")  # holds the lock, as `job merge` does while the gate runs
-        res = subprocess.run([sys.executable, str(self.project.repo / "factory/bin/job"), "scan", "001-x"],
+        res = subprocess.run([sys.executable, str(self.project.factory / "bin/job"), "scan", "001-x"],
                              cwd=self.project.repo, capture_output=True, text=True, timeout=30)
         self.assertEqual(res.returncode, 1, res.stderr)
         self.assertIn("SECRET: conf.py:1 aws access key", res.stdout)

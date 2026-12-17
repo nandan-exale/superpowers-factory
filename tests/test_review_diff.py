@@ -56,6 +56,7 @@ class ReviewDiffTest(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.project = FactoryProject(self.tmp / "proj")
         self.repo = self.project.repo
+        self.home_env = self.project.place_home(self.tmp / "homes")
         bindir = self.tmp / "fakebin"
         bindir.mkdir()
         for name, text in (("gh", FAKE_GH), ("git", FAKE_GIT)):
@@ -65,7 +66,7 @@ class ReviewDiffTest(unittest.TestCase):
         self.tempdir = self.tmp / "tmpdir"
         self.tempdir.mkdir()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "FAKE_"))}
-        self.env.update(PATH=f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_RECORD=str(self.record),
+        self.env.update(**self.home_env, PATH=f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_RECORD=str(self.record),
                         FAKE_PR_JSON=json.dumps(PR_JSON), FAKE_PR_DIFF=PR_DIFF, TMPDIR=str(self.tempdir),
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
@@ -170,8 +171,8 @@ class ReviewDiffTest(unittest.TestCase):
 
     def test_branch_and_working_tree_are_unchanged(self):
         self.make_branch()
-        (self.repo / "factory" / "config.json").write_text(
-            (self.repo / "factory" / "config.json").read_text() + "\n")
+        (self.project.factory / "config.json").write_text(
+            (self.project.factory / "config.json").read_text() + "\n")
         (self.repo / "untracked.txt").write_text("mine\n")
         before = self.snapshot()
         self.assertIn("untracked.txt", before[2])
@@ -211,7 +212,7 @@ class ReviewDiffTest(unittest.TestCase):
         self.assertIn("no changes against main", res.stderr)
 
     def test_base_that_is_a_refspec_is_refused_before_fetching(self):
-        config = self.repo / "factory" / "config.json"
+        config = self.project.factory / "config.json"
         data = json.loads(config.read_text())
         data["base_branch"] = "main:refs/heads/x"
         config.write_text(json.dumps(data))
@@ -231,8 +232,13 @@ class ReviewDiffTest(unittest.TestCase):
         self.assert_fails(res, facts)
         self.assertIn("no changes against main", res.stderr)
 
+    def test_missing_home_says_install(self):
+        res, facts = self.run_helper("5", FACTORY_HOME_ROOT=str(self.tmp / "nowhere"))
+        self.assert_fails(res, facts)
+        self.assertIn("run /factory-install", res.stderr)
+
     def test_missing_or_unusable_config(self):
-        config = self.repo / "factory" / "config.json"
+        config = self.project.factory / "config.json"
         for text in (None, "{not json", "[]", "{}", '{"base_branch": ""}', '{"base_branch": "-x"}'):
             with self.subTest(config=text):
                 if text is None:
@@ -265,7 +271,7 @@ class ReviewDiffTest(unittest.TestCase):
         self.assertNotIn("shell=True", HELPER.read_text())
 
     def test_ui_lenses_follow_config(self):
-        config = self.repo / "factory" / "config.json"
+        config = self.project.factory / "config.json"
         data = json.loads(config.read_text())
         data["surface_reviewers"]["ui"] = {"ux": data["surface_reviewers"]["ui"]["ux"]}
         config.write_text(json.dumps(data))

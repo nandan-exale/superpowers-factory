@@ -22,6 +22,7 @@ class FakeCli:
 
     def __init__(self, repo):
         self.repo = repo
+        self.factory = Path(repo) / "factory"
         self.calls = []
         self.answers = {}
         self.jobs = {}

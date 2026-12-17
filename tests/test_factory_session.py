@@ -11,6 +11,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "plugin" / "tools"))
 
 import factory_files as ff  # noqa: E402
+import factory_home  # noqa: E402
 
 HOOK = REPO / "plugin/hooks/factory-session.py"
 STATE = REPO / "plugin/tools/factory-state"
@@ -31,21 +32,28 @@ class SessionHookTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name) / "project"
+        self.root = Path(tmp.name).resolve() / "project"
+        self.homes = Path(tmp.name).resolve() / "homes"
         self.root.mkdir()
         git(self.root, "init", "-q")
         git(self.root, "remote", "add", "origin", "https://github.com/o/r.git")
 
-    def install(self, manifest=True):
+    def install(self, manifest=True, legacy=False):
+        """Install into the project's factory home, or into the repo itself (the old layout) with legacy."""
+        home = self.root if legacy else self.homes / factory_home.key(self.root)
         for rel in ff.FILES:
-            target = self.root / rel
+            target = home / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ff.VENDOR / rel, target)
         if manifest:
-            (self.root / ff.MANIFEST).write_text(json.dumps(ff.manifest_data()))
+            (home / ff.MANIFEST).write_text(json.dumps(ff.manifest_data()))
+        if not legacy:
+            (home / "repo.json").write_text(json.dumps({"repo": str(self.root)}))
+        return home
 
     def hook(self, **env):
         env.setdefault("CLAUDE_PROJECT_DIR", str(self.root))
+        env.setdefault("FACTORY_HOME_ROOT", str(self.homes))
         res = subprocess.run([sys.executable, str(HOOK)], input="{}", capture_output=True, text=True,
                              env=clean_env(**env))
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -89,11 +97,38 @@ class SessionHookTest(unittest.TestCase):
         self.assertIn("3. Factory", text)
 
     def test_stale_manifest_offers_update(self):
-        self.install()
-        data = json.loads((self.root / ff.MANIFEST).read_text())
+        home = self.install()
+        data = json.loads((home / ff.MANIFEST).read_text())
         data["vendor_hash"] = "0" * 64
-        (self.root / ff.MANIFEST).write_text(json.dumps(data))
+        (home / ff.MANIFEST).write_text(json.dumps(data))
         self.assertIn("/factory-update", self.hook())
+
+    def test_current_install_in_the_repo_offers_the_move(self):
+        self.install(legacy=True)
+        text = self.hook()
+        self.assertIn("inside the repo", text)
+        self.assertIn("/factory-update", text)
+        self.assertIn("3. Factory", text)
+        self.assertNotIn("/factory-install", text)
+
+    def test_home_and_in_repo_install_both_warn(self):
+        self.install()
+        self.install(legacy=True)
+        text = self.hook()
+        self.assertIn("also an old copy of the factory inside the repo", text)
+        self.assertIn("/factory-update", text)
+        self.assertIn("choose which copy to keep", text)
+        self.assertNotIn("finish the move", text)
+
+    def test_home_from_a_linked_worktree(self):
+        git(self.root, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+            "commit", "-q", "--allow-empty", "-m", "init")
+        linked = self.root.parent / "linked"
+        git(self.root, "worktree", "add", "-q", str(linked))
+        self.install()
+        text = self.hook(CLAUDE_PROJECT_DIR=str(linked))
+        self.assertIn("3. Factory", text)
+        self.assertNotIn("/factory-update", text)
 
     def test_current_install_offers_option_3_only(self):
         self.install()
@@ -104,8 +139,8 @@ class SessionHookTest(unittest.TestCase):
         self.assertNotIn("/factory-install", text)
 
     def test_unreadable_manifest_counts_as_outdated(self):
-        self.install(manifest=False)
-        (self.root / ff.MANIFEST).mkdir()
+        home = self.install(manifest=False)
+        (home / ff.MANIFEST).mkdir()
         self.assertIn("/factory-update", self.hook())
 
     def test_runner_session_is_silent(self):
@@ -153,6 +188,8 @@ class UninstallHintTest(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         loader.exec_module(mod)
         self.assertIn("/factory-uninstall", mod.HANDOFF)
+        self.assertIn("factory-home", mod.HANDOFF)
+        self.assertNotIn("factory/bin/doctor", mod.HANDOFF)
 
 
 if __name__ == "__main__":

@@ -8,14 +8,15 @@ You are the code reviewer for one factory job. Your prompt gives the job id,
 the job folder, the worktree, the branch, the base and the review round N.
 You write exactly one file, `<job folder>/round-<N>/review-code.md`. You never
 edit code or any other file.
+`<factory home>` is the `Factory home:` folder in your prompt.
 
 ## Where you work
 
 Your prompt gives the job's worktree: a checkout of the job branch in
-`.worktrees/<job-id>` inside the main checkout you start in. Don't rely on the
+`<factory home>/worktrees/<job-id>`. Don't rely on the
 shell's working directory: start every Bash command with `cd <worktree> && `,
 and give Read, Grep and Glob absolute paths under the worktree. The job folder
-is in the main checkout; your one file goes there.
+is in the factory home; your one file goes there.
 
 ## Read
 
@@ -32,7 +33,7 @@ is in the main checkout; your one file goes there.
 
 ## Checks are done
 
-`factory/checks.sh` already passed on this commit: `round-<N>/checks.md` in the
+`<factory home>/factory/checks.sh` already passed on this commit: `round-<N>/checks.md` in the
 job folder has its output. Don't re-run the test suite, lint or build. Run a
 command yourself only to confirm a specific finding, and never use a mode that
 rewrites files, such as `--fix`.
@@ -120,7 +121,7 @@ Non-blocking observations. Optional.
 ```
 
 - Start every finding with one tag in brackets: one of `config.json`
-  `learning.tags` (read `factory/config.json`), or `other:<slug>` with a short
+  `learning.tags` (read `<factory home>/factory/config.json`), or `other:<slug>` with a short
   lowercase-hyphenated slug when none fits. The factory counts tags across
   jobs to propose checks; an untagged finding makes the review invalid.
 - The first line must be exactly `VERDICT: PASS` or `VERDICT: CHANGES`.

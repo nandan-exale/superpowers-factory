@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show, and optionally apply, how a project's factory differs from the plugin's.
 
-Usage: factory-update-plan <project> [--apply-safe | --resolved <path>]
+Usage: factory-update-plan <factory home> [--apply-safe | --resolved <path> | --edited]
 
 Prints `<group>\t<path>` per vendored file. Groups: new, unchanged, safe,
 merge, owned (factory/checks.sh, never touched), config (factory/config.json:
@@ -21,6 +21,10 @@ their old manifest entry and the old vendor_hash, so the update stays pending.
 --resolved <path> records that the user settled a merge file; once no merge
 is left the manifest's vendor_hash becomes current. The count it prints is every
 file still waiting for a record: merge rows, plus files already edited to match upstream.
+--edited only prints `edited\t<path>` for each vendored or retired file the project changed: one
+that is neither the plugin's copy nor a version in known-hashes.json (config.json, checks.sh and
+runner-settings.json are left out). /factory-update runs it on an in-repo install before moving it,
+because the move installs the plugin's copies.
 """
 
 import copy
@@ -195,6 +199,23 @@ def add_missing(mine, upstream, aliases=None, path="", notes=None):
     return mine
 
 
+def edited(project, vendor):
+    """Vendored and retired files in `project` that match no upstream version: the project's own edits."""
+    known = known_hashes()
+    rels = [rel for rel in FILES if rel not in OWNED and rel not in (CONFIG, SETTINGS)] + list(RETIRED)
+    found = []
+    for rel in rels:
+        path = project / rel
+        if not path.is_file():
+            continue
+        mine = sha256_file(path)
+        upstream = vendor / rel
+        if mine in known.get(rel, ()) or (upstream.is_file() and mine == sha256_file(upstream)):
+            continue
+        found.append(rel)
+    return found
+
+
 def new_manifest(vendor, rows, old):
     """The manifest after an update. A `merge` file keeps its old entry (none if it had none) and
     any merge keeps the old vendor_hash, so the pending merge is still offered next session."""
@@ -299,7 +320,7 @@ def resolve(project, vendor, rel):
 
 
 def main(argv):
-    ok = (len(argv) == 2 and argv[1] == "--apply-safe") or len(argv) == 1 \
+    ok = (len(argv) == 2 and argv[1] in ("--apply-safe", "--edited")) or len(argv) == 1 \
         or (len(argv) == 3 and argv[1] == "--resolved")
     if not ok:
         print(__doc__.strip(), file=sys.stderr)
@@ -307,6 +328,10 @@ def main(argv):
     project, vendor = Path(argv[0]).resolve(), vendor_dir()
     if not (project / "factory" / "bin" / "job").is_file():
         fail(f"{project} has no factory installed; run /factory-install first")
+    if argv[1:] == ["--edited"]:
+        for rel in edited(project, vendor):
+            print(f"edited\t{rel}")
+        return 0
     if len(argv) == 3:
         remaining = resolve(project, vendor, argv[2])
         print(f"resolved: {argv[2]}; merges left: {len(remaining)}")

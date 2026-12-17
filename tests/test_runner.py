@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from installed_project import VENDOR, InstalledProject, git, load_script
+from installed_project import VENDOR, InstalledProject, git, installed_script, load_script
 
 FAKE_ORCHESTRATE = """#!{python}
 import json, os, signal, sys, time
@@ -102,8 +102,7 @@ def _runner_template():
             path = p.fakebin / name
             path.write_text(text.format(python=sys.executable))
             path.chmod(0o755)
-        p.write("factory/bin/orchestrate", FAKE_ORCHESTRATE.format(python=sys.executable), executable=True)
-        p.commit_all("fake orchestrate")
+        p.write_home("factory/bin/orchestrate", FAKE_ORCHESTRATE.format(python=sys.executable), executable=True)
         origin = root / "origin.git"
         git(root, "init", "-q", "--bare", "-b", "main", str(origin))
         git(origin, "config", "receive.autogc", "false")
@@ -131,10 +130,11 @@ class RunnerCase(unittest.TestCase):
         shutil.copytree(_runner_template(), self.tmp, symlinks=True, dirs_exist_ok=True)
         self.p = InstalledProject.__new__(InstalledProject)
         self.p._paths(self.tmp.resolve())
+        (self.p.home / "repo.json").write_text(json.dumps({"repo": str(self.p.root)}))
         git(self.p.root, "remote", "set-url", "origin", str(self.tmp.resolve() / "origin.git"))
         self.record = self.tmp / "record.jsonl"
         self.issues = self.tmp / "issues.json"
-        self.home = self.tmp / "home"
+        self.home = self.tmp / "user-home"
         self.home.mkdir()
         self.set_issues([])
         (self.tmp / "lc").mkdir()
@@ -152,7 +152,7 @@ class RunnerCase(unittest.TestCase):
         return full
 
     def runner(self, *args, **env):
-        return subprocess.run([sys.executable, str(self.p.root / "factory/bin/runner"), *args],
+        return subprocess.run([sys.executable, str(self.p.factory / "bin/runner"), *args],
                               capture_output=True, text=True, cwd=self.p.root, env=self.runner_env(**env))
 
     def calls(self, tool):
@@ -161,7 +161,7 @@ class RunnerCase(unittest.TestCase):
         return [c for c in map(json.loads, self.record.read_text().splitlines()) if c["tool"] == tool]
 
     def log_lines(self):
-        path = self.p.root / "factory/jobs/runner.log"
+        path = self.p.factory / "jobs/runner.log"
         return path.read_text().splitlines() if path.exists() else []
 
     def put_on_path(self, name):
@@ -176,12 +176,10 @@ class RunnerCase(unittest.TestCase):
                 for c in self.calls("security") + self.calls("secret-tool")]
 
     def edit_config(self, change):
-        path = self.p.root / "factory/config.json"
+        path = self.p.factory / "config.json"
         cfg = json.loads(path.read_text())
         change(cfg)
         path.write_text(json.dumps(cfg))
-        self.p.commit_all("config")
-        git(self.p.root, "push", "-q", "origin", "main")
 
 
 class ConfigTest(RunnerCase):
@@ -201,7 +199,7 @@ class ConfigTest(RunnerCase):
 
     def test_unreadable_config_is_logged_too(self):
         self.edit_config(lambda c: None)
-        (self.p.root / "factory/config.json").write_text("{not json")
+        (self.p.factory / "config.json").write_text("{not json")
         res = self.runner("tick")
         self.assertEqual(res.returncode, 1)
         self.assertRegex(self.log_lines()[-1], r" error: config: ")
@@ -230,14 +228,14 @@ class TickTest(RunnerCase):
     def test_tick_writes_the_report_even_when_idle(self):
         res = self.runner("tick")
         self.assertEqual(res.returncode, 0, res.stderr)
-        report = json.loads((self.p.root / "factory/jobs/report.json").read_text())
+        report = json.loads((self.p.factory / "jobs/report.json").read_text())
         self.assertEqual(report["days"], 7)
         self.assertEqual(len(self.log_lines()), 1)
 
     def test_paused_tick_is_idle_and_does_not_start_orchestrate(self):
         self.set_issues([{"number": 7, "title": "x"}])
-        (self.p.root / "factory/jobs").mkdir(parents=True, exist_ok=True)
-        (self.p.root / "factory/jobs/paused.json").write_text(json.dumps({"reason": "red", "time": "t"}))
+        (self.p.factory / "jobs").mkdir(parents=True, exist_ok=True)
+        (self.p.factory / "jobs/paused.json").write_text(json.dumps({"reason": "red", "time": "t"}))
         res = self.runner("tick")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.calls("orchestrate"), [])
@@ -256,7 +254,7 @@ class TickTest(RunnerCase):
         line = self.log_lines()[-1]
         self.assertRegex(line, r" ran exit=0 \d+s cost=\$1\.25$")
         self.assertNotIn("tok-123", line + json.dumps(call["argv"]))
-        runs = list((self.p.root / "factory/jobs/runs").glob("*.out"))
+        runs = list((self.p.factory / "jobs/runs").glob("*.out"))
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0].read_text().splitlines()[-1], "SPENT: $1.25")
 
@@ -403,11 +401,11 @@ class LaunchAgentTest(RunnerCase):
         p = self.plist()
         self.assertTrue(p["Label"].startswith("com.superpowers-factory."))
         self.assertRegex(p["Label"], r"^[a-z0-9.-]+$")
-        self.assertEqual(p["ProgramArguments"][1:], [str(self.p.root / "factory/bin/runner"), "tick"])
+        self.assertEqual(p["ProgramArguments"][1:], [str(self.p.factory / "bin/runner"), "tick"])
         self.assertEqual(p["StartInterval"], 15 * 60)
         self.assertTrue(p["RunAtLoad"])
         self.assertEqual(p["WorkingDirectory"], str(self.p.root))
-        self.assertEqual(p["StandardOutPath"], str(self.p.root / "factory/jobs/runner.launchd.log"))
+        self.assertEqual(p["StandardOutPath"], str(self.p.factory / "jobs/runner.launchd.log"))
         self.assertIn(str(self.p.fakebin), p["EnvironmentVariables"]["PATH"])
 
     def test_dry_run_changes_nothing(self):
@@ -441,13 +439,13 @@ class LaunchAgentTest(RunnerCase):
         self.assertIn(" idle", res.stdout)
 
     def test_install_without_a_scheduler_refuses(self):
-        module = load_script("runner_no_scheduler", self.p.root / "factory/bin/runner")
+        module = load_script("runner_no_scheduler", self.p.factory / "bin/runner")
         module.platform_name = lambda: "Windows"
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as exit_:
             module.cmd_install(False)
         self.assertEqual(exit_.exception.code, 1)
-        self.assertIn("no scheduler for Windows", err.getvalue())
+        self.assertIn(f"no scheduler for Windows; run `{self.p.factory}/bin/runner tick`", err.getvalue())
 
 
 class SecurityTest(RunnerCase):
@@ -460,7 +458,8 @@ class SecurityTest(RunnerCase):
     def test_settings_deny_edits_to_git_and_the_runner_s_own_files(self):
         deny = self.settings()["permissions"]["deny"]
         for tool in ("Edit", "Write"):
-            for path in ("./.git/**", "./factory/bin/**", "./factory/runner-settings.json",
+            for path in ("./.git/**", "./factory/bin/**", "./factory/lib/**", "./factory/agents/**",
+                         "./factory/jobs/*/job.json", "./factory/runner-settings.json",
                          "./factory/config.json", "./factory/checks.sh", "./.claude/**",
                          "~/.ssh/**", "~/.claude/**", "~/Library/LaunchAgents/**",
                          "~/.config/systemd/user/**", "~/.config/factory/**"):
@@ -473,14 +472,15 @@ class SecurityTest(RunnerCase):
         deny = self.settings()["permissions"]["deny"]
         for rule in ("Bash(git push * --force*)", "Bash(git push * -f*)", "Bash(git push *+*)",
                      "Bash(git push --force-with-lease*)", "Bash(gh repo delete*)",
-                     "Bash(gh repo edit*)", "Bash(gh api -X DELETE*)", "Bash(gh api --method DELETE*)"):
+                     "Bash(gh repo edit*)", "Bash(gh api -X DELETE*)", "Bash(gh api --method DELETE*)",
+                     "Bash(git push *factory-state*)", "Bash(gh api *factory-state*)"):
             self.assertIn(rule, deny)
 
     def test_settings_allow_local_binding(self):
         self.assertIs(self.settings()["sandbox"]["network"]["allowLocalBinding"], True)
 
     def test_git_helper_disables_hooks_fsmonitor_and_prompts(self):
-        module = load_script("runner_under_test", self.p.root / "factory/bin/runner")
+        module = load_script("runner_under_test", self.p.factory / "bin/runner")
         with mock.patch.object(module.subprocess, "run") as run:
             module.git("status")
         args, kwargs = run.call_args
@@ -567,7 +567,7 @@ class SpecGapTest(RunnerCase):
 
     def test_daily_budget_wait_counts_as_idle(self):
         self.set_issues(self.WORK)
-        old = self.p.root / "factory/jobs/earlier"
+        old = self.p.factory / "jobs/earlier"
         old.mkdir(parents=True)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         (old / "log.jsonl").write_text(json.dumps(
@@ -607,7 +607,7 @@ class RobustnessTest(RunnerCase):
     def test_output_goes_to_files_in_runs(self):
         self.set_issues(self.WORK)
         self.runner("tick")
-        runs = self.p.root / "factory/jobs/runs"
+        runs = self.p.factory / "jobs/runs"
         [out] = list(runs.glob("*.out"))
         [err] = list(runs.glob("*.stderr.log"))
         self.assertIn("004-x: merged PR #3", out.read_text())
@@ -624,7 +624,7 @@ class RobustnessTest(RunnerCase):
 
     def test_sigterm_stops_orchestrate_and_logs_stopped(self):
         self.set_issues(self.WORK)
-        proc = subprocess.Popen([sys.executable, str(self.p.root / "factory/bin/runner"), "tick"],
+        proc = subprocess.Popen([sys.executable, str(self.p.factory / "bin/runner"), "tick"],
                                 cwd=self.p.root, env=self.runner_env(FAKE_ORCHESTRATE_SLEEP="30"),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(proc.kill)
@@ -650,7 +650,7 @@ class RobustnessTest(RunnerCase):
 
     def test_only_the_newest_fifty_runs_are_kept(self):
         self.set_issues(self.WORK)
-        runs = self.p.root / "factory/jobs/runs"
+        runs = self.p.factory / "jobs/runs"
         runs.mkdir(parents=True)
         for n in range(55):
             (runs / f"2020-01-01T0000{n:02d}Z.out").write_text("")
@@ -691,10 +691,10 @@ class InstallRaceTest(RunnerCase):
 
 class DefaultsTest(RunnerCase):
     def test_production_defaults_are_unchanged(self):
-        runner = load_script(f"runner_defaults_{id(self)}", self.p.root / "factory/bin/runner")
+        runner = load_script(f"runner_defaults_{id(self)}", self.p.factory / "bin/runner")
         self.assertEqual(runner.STOP_SECONDS, 30)
         self.assertEqual(runner.BOOTSTRAP_BACKOFF_SECONDS, 0.5)
-        max_minutes = json.loads((self.p.root / "factory/config.json").read_text())["runner"]["max_minutes"]
+        max_minutes = json.loads((self.p.factory / "config.json").read_text())["runner"]["max_minutes"]
         with mock.patch.dict(os.environ):
             for name in ("FACTORY_RUNNER_STOP_SECONDS", "FACTORY_RUNNER_BOOTSTRAP_BACKOFF_SECONDS",
                          "FACTORY_RUNNER_MAX_SECONDS"):
@@ -712,7 +712,7 @@ class DefaultsTest(RunnerCase):
 
 class MissingToolTest(RunnerCase):
     def load_runner(self):
-        return load_script(f"runner_missing_{id(self)}", self.p.root / "factory/bin/runner")
+        return load_script(f"runner_missing_{id(self)}", self.p.factory / "bin/runner")
 
     def test_missing_security_means_no_token_and_spawns_nothing(self):
         runner = self.load_runner()
@@ -735,8 +735,8 @@ class MissingToolTest(RunnerCase):
 
 class LabelTest(RunnerCase):
     def modules(self, path):
-        runner = load_script("runner_label", VENDOR / "factory/bin/runner")
-        doctor = load_script("doctor_label", VENDOR / "factory/bin/doctor")
+        runner = installed_script(self, "runner", "runner_label")
+        doctor = installed_script(self, "doctor", "doctor_label")
         runner.REPO = doctor.REPO = Path(path)
         return runner, doctor
 

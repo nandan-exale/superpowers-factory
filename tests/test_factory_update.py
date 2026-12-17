@@ -11,6 +11,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "plugin" / "tools"))
 
 import factory_files as ff  # noqa: E402
+import factory_home  # noqa: E402
 
 PLAN = REPO / "plugin/tools/factory-update-plan"
 
@@ -36,15 +37,21 @@ class UpdatePlanTest(unittest.TestCase):
         return res, groups
 
     def make_git_project(self):
+        """A GitHub repo whose factory home is self.project, for the session hook."""
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "FACTORY_", "CLAUDE_"))}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.repo = (self.project.parent / "repo").resolve()
+        self.repo.mkdir()
         for args in (("init", "-q"), ("remote", "add", "origin", "https://github.com/o/r.git")):
-            subprocess.run(["git", *args], cwd=self.project, env=env, check=True, capture_output=True)
+            subprocess.run(["git", *args], cwd=self.repo, env=env, check=True, capture_output=True)
+        self.homes = self.project.parent / "homes"
+        self.homes.mkdir()
+        (self.homes / factory_home.key(self.repo)).symlink_to(self.project)
 
     def hook_text(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "FACTORY_", "CLAUDE_"))}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", CLAUDE_PROJECT_DIR=str(self.project),
-                   FACTORY_VENDOR_DIR=str(self.vendor))
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", CLAUDE_PROJECT_DIR=str(self.repo),
+                   FACTORY_HOME_ROOT=str(self.homes), FACTORY_VENDOR_DIR=str(self.vendor))
         res = subprocess.run([sys.executable, str(REPO / "plugin/hooks/factory-session.py")], input="{}",
                              capture_output=True, text=True, env=env)
         return json.loads(res.stdout)["hookSpecificOutput"]["additionalContext"] if res.stdout else ""

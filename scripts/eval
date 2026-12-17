@@ -54,7 +54,7 @@ def agent_prompt(agent):
     if not path.is_file():
         raise Stop(f"no agent {agent!r} in {AGENTS.relative_to(REPO)}")
     try:
-        agent_file = agents.load(VENDOR, agent)
+        agent_file = agents.load(VENDOR / "factory", agent)
     except ValueError as exc:
         raise Stop(str(exc))
     return agent_file["body"], agent_file["access"]
@@ -187,7 +187,7 @@ def agent_run(root, agent, body, access, model, prompt):
     runs.mkdir(parents=True, exist_ok=True)
     (runs / "eval.system.md").write_text(body)
     (runs / "eval.prompt.md").write_text(prompt)
-    return {"repo": root, "job_id": "eval", "role": agent, "access": access, "model": model["model"],
+    return {"repo": root, "factory": root / "factory", "job_id": "eval", "role": agent, "access": access, "model": model["model"],
             "effort": model["effort"], "system_path": runs / "eval.system.md", "prompt_path": runs / "eval.prompt.md",
             "settings_dir": runs, "stem": "eval", "resume": None, "session_id": None}
 

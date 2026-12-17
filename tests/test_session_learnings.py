@@ -79,7 +79,9 @@ class HookCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
         self.project = InstalledProject(self.tmp)
+        self.home_env = self.project.place_home(self.tmp / "homes")
         self.root = self.project.root
+        self.state = self.project.factory / "jobs/session-learnings"
 
     def transcript(self, lines, name="t.jsonl"):
         path = self.tmp / name
@@ -90,7 +92,8 @@ class HookCase(unittest.TestCase):
         if stdin is None:
             stdin = json.dumps(event)
         res = subprocess.run([sys.executable, str(HOOK)], input=stdin, capture_output=True, text=True,
-                             env={**hook_env(), "CLAUDE_PROJECT_DIR": str(root or self.root), **(env or {})})
+                             env={**hook_env(), **self.home_env, "CLAUDE_PROJECT_DIR": str(root or self.root),
+                                  **(env or {})})
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stdout, "")
         return res
@@ -100,7 +103,7 @@ class HookCase(unittest.TestCase):
         return self.hook({"session_id": session, "transcript_path": str(path)}, **kw)
 
     def pending(self):
-        path = self.root / PENDING
+        path = self.project.home / PENDING
         return [l for l in path.read_text().splitlines() if l.startswith("- ")] if path.exists() else []
 
     def bullets(self):
@@ -110,7 +113,7 @@ class HookCase(unittest.TestCase):
         return self.project.run("job", "learnings", *args)
 
     def seed(self, *bullets, session="s0"):
-        sl.propose(self.root, session, list(bullets))
+        sl.propose(sl.Where(self.root, self.project.factory), session, list(bullets))
 
 
 class HookTest(HookCase):
@@ -118,7 +121,8 @@ class HookTest(HookCase):
         self.run_hook(fixture_lines("over-cap"))
         self.assertEqual(self.bullets(), OVER_CAP[:3])
         self.assertRegex(self.pending()[0], r"^- Never commit directly to main\. \(session s1, \d{4}-\d{2}-\d{2}\)$")
-        self.assertTrue((self.root / PENDING).read_text().startswith("# Pending learnings\n"))
+        self.assertTrue((self.project.home / PENDING).read_text().startswith("# Pending learnings\n"))
+        self.assertFalse((self.root / "factory").exists())
 
     def test_rerun_adds_nothing_and_the_cap_survives_new_corrections(self):
         lines = fixture_lines("over-cap")[:2]
@@ -135,7 +139,7 @@ class HookTest(HookCase):
     def test_bullet_already_in_the_agent_file_is_not_proposed(self):
         self.project.write("AGENTS.md", "# Agents\n\n- never commit directly to main\n")
         self.run_hook(fixture_lines("over-cap")[:1])
-        self.assertFalse((self.root / PENDING).exists())
+        self.assertFalse((self.project.home / PENDING).exists())
 
     def test_bullet_pending_from_another_session_is_not_proposed(self):
         self.seed("Never commit directly to main.")
@@ -145,7 +149,7 @@ class HookTest(HookCase):
     def test_secret_is_dropped(self):
         token = "ghp_" + "a" * 36
         self.run_hook([user_line(f"Never commit {token} to the repo.")])
-        self.assertFalse((self.root / PENDING).exists())
+        self.assertFalse((self.project.home / PENDING).exists())
 
     def test_git_status_stays_clean(self):
         before = git(self.root, "status", "--porcelain", "--untracked-files=all")
@@ -155,7 +159,7 @@ class HookTest(HookCase):
 
     def test_project_code_is_never_loaded(self):
         marker = self.tmp / "marker"
-        self.project.write("factory/lib/session_learnings.py", f"open({str(marker)!r}, 'w').close()\n")
+        self.project.write_home("factory/lib/session_learnings.py", f"open({str(marker)!r}, 'w').close()\n")
         self.run_hook(fixture_lines("over-cap"))
         self.assertFalse(marker.exists())
         self.assertEqual(len(self.pending()), 3)
@@ -174,10 +178,10 @@ class HookSilenceTest(HookCase):
         for name, kw in cases.items():
             with self.subTest(name):
                 self.hook(**kw)
-                self.assertFalse((self.root / "factory/jobs/session-learnings").exists())
+                self.assertFalse(self.state.exists())
 
     def test_read_only_jobs_folder_writes_nothing(self):
-        jobs = self.root / "factory/jobs"
+        jobs = self.project.factory / "jobs"
         jobs.mkdir(parents=True, exist_ok=True)
         jobs.chmod(stat.S_IRUSR | stat.S_IXUSR)
         self.addCleanup(jobs.chmod, stat.S_IRWXU)
@@ -190,26 +194,18 @@ class HookSilenceTest(HookCase):
         lines = fixture_lines("over-cap")
         with self.subTest("FACTORY_RUNNER"):
             self.run_hook(lines, env={"FACTORY_RUNNER": "1"})
-            self.assertFalse((self.root / "factory/jobs/session-learnings").exists())
+            self.assertFalse(self.state.exists())
         with self.subTest("session id"):
             self.run_hook(lines, session="../x")
-            self.assertFalse((self.root / "factory/jobs/session-learnings").exists())
-            self.assertFalse((self.root / "factory/jobs/x.json").exists())
+            self.assertFalse(self.state.exists())
+            self.assertFalse((self.project.factory / "jobs/x.json").exists())
         with self.subTest("not a git repo"):
             plain = self.tmp / "plain"
             shutil.copytree(self.root, plain)
             shutil.rmtree(plain / ".git")
             self.run_hook(lines, root=plain)
-            self.assertFalse((plain / "factory/jobs/session-learnings").exists())
-        with self.subTest("jobs not ignored"):
-            self.project.write(".gitignore", "/.worktrees/\n")
-            self.run_hook(lines)
-            self.assertFalse((self.root / "factory/jobs/session-learnings").exists())
-        with self.subTest("installed factory lacks the module"):
-            self.project.write(".gitignore", "/factory/jobs/\n")
-            (self.root / "factory/lib/session_learnings.py").unlink()
-            self.run_hook(lines)
-            self.assertFalse((self.root / "factory/jobs/session-learnings").exists())
+            self.assertFalse((plain / "factory").exists())
+            self.assertFalse(self.state.exists())
 
     def test_repo_without_the_factory(self):
         bare = self.tmp / "bare"
@@ -218,6 +214,12 @@ class HookSilenceTest(HookCase):
         (bare / ".gitignore").write_text("/factory/jobs/\n")
         self.run_hook(fixture_lines("over-cap"), root=bare)
         self.assertFalse((bare / "factory").exists())
+        self.assertEqual(sorted(p.name for p in (self.tmp / "homes").iterdir()), [self.project.home.name])
+
+    def test_in_repo_install_without_a_home(self):
+        legacy = InstalledProject(self.tmp / "legacy", legacy=True)
+        self.run_hook(fixture_lines("over-cap"), root=legacy.root)
+        self.assertFalse((legacy.root / PENDING).exists())
 
 
 class ReviewTest(HookCase):
@@ -274,26 +276,26 @@ class ReviewTest(HookCase):
         res = self.job("reject", "1")
         self.assertEqual(res.stdout, "REJECTED: Never commit directly to main.\n")
         self.assertEqual(self.agents.read_bytes(), before)
-        self.assertEqual((self.root / "factory/jobs/session-learnings/rejected.md").read_text(),
+        self.assertEqual((self.state / "rejected.md").read_text(),
                          "- Never commit directly to main.\n")
         self.assertEqual(self.bullets(), ["Always run the linter before pushing."])
         self.run_hook(fixture_lines("over-cap")[:1], session="s9")
         self.assertEqual(self.bullets(), ["Always run the linter before pushing."])
 
     def test_bad_numbers_change_nothing(self):
-        pending = (self.root / PENDING).read_bytes()
+        pending = (self.project.home / PENDING).read_bytes()
         agents = self.agents.read_bytes()
         for args in (["accept", "9"], ["accept", "1", "1"], ["reject", "0"], ["reject", "1", "3"], ["accept"],
                      ["accept", "x"], ["bogus", "1"]):
             with self.subTest(args):
                 res = self.job(*args)
                 self.assertNotEqual(res.returncode, 0)
-                self.assertEqual((self.root / PENDING).read_bytes(), pending)
+                self.assertEqual((self.project.home / PENDING).read_bytes(), pending)
                 self.assertEqual(self.agents.read_bytes(), agents)
 
 
 class SymlinkTest(HookCase):
-    """A repo can commit symlinks under the gitignored factory/jobs with `git add -f`; none may be followed."""
+    """Symlinks in the home's session-learnings state are never followed, and a repo's own files can't place any."""
 
     def setUp(self):
         super().setUp()
@@ -301,7 +303,7 @@ class SymlinkTest(HookCase):
         self.outside.mkdir()
         self.victim = self.outside / "victim"
         self.victim.write_text("keep\n")
-        self.folder = self.root / "factory/jobs/session-learnings"
+        self.folder = self.state
 
     def link(self, name, target):
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -311,13 +313,15 @@ class SymlinkTest(HookCase):
         self.assertEqual(self.victim.read_text(), "keep\n")
         self.assertEqual(sorted(p.name for p in self.outside.iterdir()), ["victim"])
 
-    def test_tracked_files_in_the_runtime_state_stop_the_hook(self):
-        self.link("pending.md.tmp", self.victim)
+    def test_symlinks_committed_in_the_repo_are_not_the_state(self):
+        repo_folder = self.root / "factory/jobs/session-learnings"
+        repo_folder.mkdir(parents=True)
+        (repo_folder / "pending.md.tmp").symlink_to(self.victim)
         git(self.root, "add", "-f", "factory/jobs")
         self.project.commit("hostile")
         self.run_hook(fixture_lines("over-cap"))
         self.untouched()
-        self.assertFalse((self.folder / "pending.md").exists())
+        self.assertEqual(len(self.pending()), 3)
 
     def test_untracked_symlinks_are_refused_by_the_hook(self):
         for name, target in (("pending.md.tmp", self.victim), (".lock", self.outside / "lockvictim"),
@@ -350,16 +354,16 @@ class SymlinkTest(HookCase):
                 path.unlink()
 
     def test_jobs_folder_symlink_is_refused(self):
-        shutil.rmtree(self.root / "factory/jobs", ignore_errors=True)
-        (self.root / "factory/jobs").symlink_to(self.outside)
+        shutil.rmtree(self.project.factory / "jobs", ignore_errors=True)
+        (self.project.factory / "jobs").symlink_to(self.outside)
         self.run_hook(fixture_lines("over-cap"))
         self.untouched()
 
 
 class WordingTest(unittest.TestCase):
     def test_docs_name_the_feature(self):
-        skill = (REPO / "plugin/vendor/factory/.claude/skills/factory/SKILL.md").read_text()
-        for text in ("factory/bin/job learnings", "learnings accept", "learnings reject"):
+        skill = (REPO / "plugin/skills/factory/SKILL.md").read_text()
+        for text in ("bin/job learnings", "learnings accept", "learnings reject"):
             self.assertIn(text, skill)
         readme = (REPO / "plugin/README.md").read_text()
         learning = readme.split("## The learning loop")[1].split("\n---\n")[0]
@@ -373,11 +377,28 @@ class WordingTest(unittest.TestCase):
         self.assertEqual(hooks["Stop"][0]["hooks"][0]["command"],
                          'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/factory-learn.py"')
         self.assertEqual(hooks["Stop"][0]["hooks"][0]["timeout"], 10)
+        self.assertEqual(hooks["Stop"][1]["hooks"][0]["command"],
+                         'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/factory-stop.py"')
+        self.assertEqual(hooks["Stop"][1]["hooks"][0]["timeout"], 600)
 
     def test_fixtures_hold_no_token_format_secret(self):
         res = subprocess.run(["git", "grep", "-nE", r"gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|sk-ant-", "--",
                               "tests/fixtures/transcripts"], cwd=REPO, capture_output=True, text=True)
         self.assertEqual(res.stdout, "")
+
+
+class WhereTest(unittest.TestCase):
+    def test_state_lives_in_the_factory_dir_and_accept_edits_the_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, factory = Path(tmp) / "repo", Path(tmp) / "home" / "factory"
+            repo.mkdir()
+            factory.mkdir(parents=True)
+            where = sl.Where(repo, factory)
+            sl.propose(where, "s1", ["Run scripts/check before saying work is done."])
+            self.assertTrue((factory / "jobs" / "session-learnings" / "pending.md").is_file())
+            self.assertFalse((repo / "factory").exists())
+            sl.accept(where, [1])
+            self.assertIn("scripts/check", (repo / "AGENTS.md").read_text())
 
 
 if __name__ == "__main__":

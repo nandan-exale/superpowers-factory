@@ -29,14 +29,18 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "factory" / "lib"))
+HOME = Path(__file__).resolve().parents[2]
+FACTORY = HOME / "factory"
+sys.path.insert(0, str(FACTORY / "lib"))
 sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the checkout dirty, and the runner skips it
 
+import layout  # noqa: E402
 import runtimes  # noqa: E402
 from orchestrator.jobcli import JobCli  # noqa: E402
 from orchestrator.loop import Loop  # noqa: E402
 from orchestrator.pipeline import Pipeline  # noqa: E402
+
+REPO = layout.repo_of(HOME)
 
 
 BUSY_EXIT = 75  # EX_TEMPFAIL: another run holds the lock; the runner treats it as "busy", not a failure
@@ -70,14 +74,14 @@ def dry_run(only):
     """Print what a real run would start now. It calls `job queue --json` and nothing else."""
     say("DRY RUN: nothing is started")
     try:
-        until = json.loads((REPO / "factory" / "jobs" / "limited.json").read_text())["until"]
+        until = json.loads((FACTORY / "jobs" / "limited.json").read_text())["until"]
         limited = datetime.fromisoformat(until.replace("Z", "+00:00")) > datetime.now(timezone.utc)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         limited = False
     if limited:
         say(f"LIMITED: until {until}")
         return 0
-    out = JobCli(REPO).job("queue", "--json")
+    out = JobCli(REPO, FACTORY).job("queue", "--json")
     if not out.ok:
         say(f"queue: {out.text}")
         return 1
@@ -123,7 +127,7 @@ def main(argv):
         print("orchestrate: another factory run is active in this clone", file=sys.stderr)
         return BUSY_EXIT
     # `lock` stays open, and locked, until the process ends: the OS releases it even on SIGKILL.
-    cli = JobCli(REPO)
+    cli = JobCli(REPO, FACTORY)
     cfg = cli.config()
     name = cfg.get("runtime", "claude")
     # Agents get their runtime's credential back in their own environment; job, gate, gh, git and their

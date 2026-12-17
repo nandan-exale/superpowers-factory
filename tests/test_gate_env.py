@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from installed_project import VENDOR, load_script
+from installed_project import installed_script
 
 SECRETS = {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "ANTHROPIC_API_KEY": "key",
            "ANTHROPIC_AUTH_TOKEN": "auth", "ANTHROPIC_BASE_URL": "http://x"}
@@ -16,7 +16,7 @@ SECRETS = {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "ANTHROPIC_API_KEY": "key",
 
 class GateEnvTest(unittest.TestCase):
     def test_checks_run_without_claude_credentials(self):
-        gate = load_script("gate_under_test", VENDOR / "factory/bin/gate")
+        gate = installed_script(self, "gate", "gate_under_test")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "env.txt"
             script = Path(tmp) / "checks.sh"
@@ -30,7 +30,7 @@ class GateEnvTest(unittest.TestCase):
             self.assertNotIn(name, seen)
 
     def test_checks_run_without_other_runtimes_credentials(self):
-        gate = load_script("gate_other_under_test", VENDOR / "factory/bin/gate")
+        gate = installed_script(self, "gate", "gate_other_under_test")
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "checks.sh"
             script.write_text('echo "${OPENAI_API_KEY:-unset} ${CURSOR_API_KEY:-unset}"\n')
@@ -41,7 +41,7 @@ class GateEnvTest(unittest.TestCase):
         self.assertIn("unset unset", out)
 
     def test_checks_never_see_the_stop_hook_variables(self):
-        gate = load_script("gate_hook_vars_under_test", VENDOR / "factory/bin/gate")
+        gate = installed_script(self, "gate", "gate_hook_vars_under_test")
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "checks.sh"
             script.write_text('echo "${FACTORY_CHECKS_CONTEXT-unset} ${FACTORY_CHANGED_PATHS-unset}"\n')
@@ -67,7 +67,7 @@ class GateHookCase(unittest.TestCase):
         (folder / "job.json").write_text(json.dumps({"id": self.job_id, "worktree": str(root / "wt")}))
         checks = root / "checks.sh"
         checks.write_text("echo broken\nexit 1\n")
-        self.gate = load_script("gate_hook_under_test", VENDOR / "factory/bin/gate")
+        self.gate = installed_script(self, "gate", "gate_hook_under_test")
         for name, value in (("FACTORY", root / "factory"), ("CHECKS", checks)):
             patcher = mock.patch.object(self.gate, name, value)
             patcher.start()

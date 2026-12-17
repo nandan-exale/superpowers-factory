@@ -17,15 +17,18 @@ Stop and tell the user if any of these fail:
 - `claude --version` is 2.1.257 or later.
 - `python3 --version` is 3.10 or later. The scripts use only the standard
   library.
-- None of the files in step 1 already exist. If one does, show the user the
-  clash and ask before overwriting.
+- The factory home (step 1) has no factory files yet. If it does, show the
+  user the clash and ask before overwriting.
 
 ## 1. Copy
 
-Copy these files to the same paths in the project, unchanged:
+The factory lives in a per-project home folder outside the repo,
+`~/.superpowers-factory/<repo-basename>-<hash8>/`, not in the project. Create
+it and print its path with the plugin's `factory-home --create`.
+
+Copy these files to the same paths under the factory home, unchanged:
 
 ```
-.claude/skills/factory/SKILL.md
 factory/agents/intake.md
 factory/agents/spec-writer.md
 factory/agents/builder.md
@@ -42,6 +45,10 @@ factory/bin/job
 factory/bin/gate
 factory/bin/route
 factory/bin/orchestrate
+factory/bin/stop-hook
+factory/bin/doctor
+factory/bin/runner
+factory/runner-settings.json
 factory/lib/runtimes/__init__.py
 factory/lib/runtimes/claude.py
 factory/lib/runtimes/codex.py
@@ -55,27 +62,32 @@ factory/lib/orchestrator/prompts.py
 factory/lib/orchestrator/readonly.py
 factory/lib/orchestrator/pipeline.py
 factory/lib/orchestrator/loop.py
+factory/lib/layout.py
 factory/lib/secretscan.py
 factory/lib/reporting.py
 factory/lib/review_page.py
 factory/lib/session_learnings.py
+factory/lib/state_hash.py
 factory/dashboard.html
 ```
 
 ```bash
 SRC=<the folder the user pointed you at>
+FACTORY_HOME=$(factory-home --create)
 for f in <the paths above>; do
-  mkdir -p "$(dirname "$f")" && cp "$SRC/$f" "$f"
+  mkdir -p "$(dirname "$FACTORY_HOME/$f")" && cp "$SRC/$f" "$FACTORY_HOME/$f"
 done
-chmod +x factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route factory/bin/orchestrate
+cd "$FACTORY_HOME" && chmod +x factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route factory/bin/orchestrate factory/bin/stop-hook factory/bin/doctor factory/bin/runner
 ```
+
+The `/factory` skill ships with the plugin, so it isn't copied.
 
 Don't copy `README.md`, `DESIGN.md`, `INSTALL.md`, `LICENSE`, `examples/` or
 `docs/`. They describe the reference, not the user's project.
 
 ## 2. Adapt
 
-**`factory/checks.sh`.** Replace the placeholder with the project's real
+**`<factory home>/factory/checks.sh`.** Replace the placeholder with the project's real
 checks: install dependencies if a fresh worktree needs them, then lint,
 typecheck, tests and build, whichever the project has. Find them in
 `AGENTS.md`, `CLAUDE.md`, `package.json` scripts, `Makefile`, `pyproject.toml`
@@ -89,13 +101,13 @@ paths one per line. An empty or unset `FACTORY_CHANGED_PATHS` means "run
 everything" (a deletion, an odd path or an earlier failure empties it). A
 `checks.sh` that ignores both variables behaves exactly as before.
 
-**`factory/config.json`.**
+**`<factory home>/factory/config.json`.**
 
 - `base_branch`: the default branch.
 - `merge_method`: `merge`, `squash` or `rebase`, one the repo allows
   (`gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
-- `protected_paths`: keep the two factory entries and don't add the project's
-  tests. Features legitimately change existing tests (a new required field
+- `protected_paths`: empty by default, because the factory's own files live
+  outside the repo. Don't add the project's tests. Features legitimately change existing tests (a new required field
   changes every fixture), and a protected test blocks the job with no way
   through. The code reviewer catches weakened or special-cased tests instead.
   Add a path only when no job should ever change it. They are fnmatch
@@ -140,28 +152,17 @@ Then add a short section:
 
 `/factory run` builds every open GitHub issue labeled `factory` through
 intake → spec → build → gate → review → approve, one PR per issue. State is in
-`factory/jobs/` (gitignored); `factory/bin/job` is its only writer. Checks:
-`factory/checks.sh`. Dashboard: `cd factory && python3 -m http.server`, then
-open http://localhost:8000/dashboard.html.
+`<factory home>/factory/jobs/`; `<factory home>/factory/bin/job` is its only
+writer. Checks: `<factory home>/factory/checks.sh`. Dashboard:
+`cd "$FACTORY_HOME/factory" && python3 -m http.server`, then open
+http://localhost:8000/dashboard.html.
 
 Each job works in its own git worktree, a full checkout of the repo at
-`.worktrees/<job-id>` (gitignored). A tool run from the repo root that doesn't
-read `.gitignore` sees those copies too; exclude `.worktrees/` in its config.
+`<factory home>/worktrees/<job-id>`, outside the repo.
 ```
 
-**`.gitignore`.** Append these two lines:
-
-```gitignore
-/factory/jobs/
-/.worktrees/
-```
-
-`factory/jobs/` is runtime state (job metadata, specs, reviews, check logs)
-local to the machine running the factory. Each job's worktree is a full
-checkout in `.worktrees/<job-id>`. Neither belongs in the repo. Everything you
-copied in step 1 does: the skill in `.claude/skills/factory/`, the agents in
-`factory/agents/` and the rest of `factory/` are part of the project and get
-committed, so ignore only these two paths, never `.claude/` or `factory/`.
+The factory home holds the factory, its job state and its worktrees, so the
+project's `.gitignore` needs no entries and nothing from step 1 is committed.
 
 **Labels.** Create them on GitHub:
 
@@ -174,35 +175,35 @@ gh label create factory:rejected --color BFD4F2 --description "The factory rejec
 
 ## 3. Verify
 
-1. In the project root, on the current branch, `bash factory/checks.sh` exits 0.
+1. In the project root, on the current branch, `bash "$FACTORY_HOME/factory/checks.sh"` exits 0.
    If it fails there, the factory can never pass a job: fix the
    script (not the project) or tell the user what's broken.
-2. `factory/bin/job queue` runs without an error.
-3. Each file in `factory/agents/` has only these frontmatter keys: `name`,
-   `description` and `access` (`read` or `write`). No agent sets `model`:
-   `factory/config.json` does, at spawn time.
-4. `python3 -m json.tool factory/config.json` succeeds.
-5. `git check-ignore factory/jobs/x .worktrees/x` prints both paths, and
-   `git status --porcelain --untracked-files=all` lists every file from step 1
-   (the skill, the agents and `factory/`) as committable.
+2. `"$FACTORY_HOME/factory/bin/job" queue` runs without an error.
+3. Each file in `$FACTORY_HOME/factory/agents/` has only these frontmatter
+   keys: `name`, `description` and `access` (`read` or `write`). No agent sets
+   `model`: `factory/config.json` does, at spawn time.
+4. `python3 -m json.tool "$FACTORY_HOME/factory/config.json"` succeeds.
+5. `git status --porcelain --untracked-files=all` in the project lists only
+   the AGENTS.md section (and `CLAUDE.md`, CI workflow) you added, nothing
+   from the factory home.
 
 ## 4. Hand over
 
 Stay on the branch the user is on: don't create or check out another branch.
-Commit the install there with a one-line message and show the user the diff.
+Commit the repo-side changes there with a one-line message and show the user the diff.
 Ask before pushing: the factory branches every job from `origin/<base_branch>`,
 so the install must be on that branch there before the first run.
 
 Then tell the user, in a few lines:
 
 - Label one or two small issues `factory`, then run `/factory run` in your
-  agent, or `factory/bin/orchestrate run` in a terminal, from the project root.
+  agent, or `"$FACTORY_HOME/factory/bin/orchestrate" run` in a terminal, from the project root.
 - Every job ends as a PR. The approver merges what it approves; the rest wait
   labeled `factory:needs-human`. Approve one by merging it on GitHub, or tell
   the factory what to change with `/factory <anything>`.
-- Each agent runs on the model and effort `factory/config.json` sets for it:
+- Each agent runs on the model and effort `<factory home>/factory/config.json` sets for it:
   intake in `agents`, the rest per risk in `routing` and `surface_reviewers`.
   Depending on their plan, some models bill to usage credits rather than the
   plan's included usage.
-- To start carefully, set `concurrency` to 1 in `factory/config.json` and read
+- To start carefully, set `concurrency` to 1 in `<factory home>/factory/config.json` and read
   every PR until they trust it.

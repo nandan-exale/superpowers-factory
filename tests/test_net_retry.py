@@ -33,7 +33,7 @@ class RetryTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.project = FactoryProject(tmp.name)
-        path = self.project.repo / "factory" / "bin" / "job"
+        path = self.project.factory / "bin" / "job"
         loader = importlib.machinery.SourceFileLoader(f"job_raw_{id(self)}", str(path))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         self.job = importlib.util.module_from_spec(spec)
