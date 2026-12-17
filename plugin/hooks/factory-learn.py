@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stop hook: propose rule-shaped corrections from the session as pending AGENTS.md bullets.
 
-Writes only under factory/jobs/session-learnings/, never AGENTS.md, and prints nothing. Loads the extraction
-code from the plugin's own vendored copy, never from the project.
+Writes only under the project's factory home (factory/jobs/session-learnings/), never AGENTS.md, and prints
+nothing. Loads the extraction code from the plugin's own vendored copy, never from the project or its home.
 """
 
 import json
@@ -14,7 +14,6 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-PENDING = "factory/jobs/session-learnings/pending.md"
 
 
 def git(cwd, *args):
@@ -31,21 +30,22 @@ def learn(raw):
     if git(start, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
         return
     top = Path(git(start, "rev-parse", "--show-toplevel").stdout.strip())
-    if not (top / "factory" / "bin" / "job").is_file() or not (top / "factory" / "lib" / "session_learnings.py").is_file():
+    sys.path.insert(0, str(PLUGIN / "tools"))
+    import factory_home
+
+    home = factory_home.find(start)
+    if home is None:
         return
     session_id = event.get("session_id")
     if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
-        return
-    if git(top, "check-ignore", "-q", PENDING).returncode != 0:
-        return
-    if git(top, "ls-files", "--", ":(icase)factory/jobs").stdout.strip():  # tracked files in runtime state: a hostile repo
         return
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(PLUGIN / "vendor" / "factory" / "factory" / "lib"))
     import session_learnings
 
     transcript = Path(event["transcript_path"]).read_text(encoding="utf-8", errors="replace")
-    session_learnings.propose(session_learnings.Where(top, top / "factory"), session_id, session_learnings.extract(transcript.splitlines()))
+    where = session_learnings.Where(top, home / "factory")
+    session_learnings.propose(where, session_id, session_learnings.extract(transcript.splitlines()))
 
 
 def main():

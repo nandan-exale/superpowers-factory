@@ -212,6 +212,17 @@ class InstalledProject:
         if commit:
             self.commit("install")
 
+    def place_home(self, homes_root):
+        """Move this project's home to where factory-home looks under homes_root; return the env var."""
+        import factory_home
+        homes_root = Path(homes_root)
+        homes_root.mkdir(parents=True, exist_ok=True)
+        target = homes_root / factory_home.key(self.root)
+        self.home.rename(target)
+        self.home, self.factory = target, target / "factory"
+        (target / "repo.json").write_text(json.dumps({"repo": str(self.root)}))
+        return {"FACTORY_HOME_ROOT": str(homes_root)}
+
     @property
     def git_dir(self):
         return self.root / ".git"
