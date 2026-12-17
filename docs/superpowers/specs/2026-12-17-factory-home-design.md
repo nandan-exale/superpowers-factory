@@ -27,10 +27,14 @@ running job, and the copy-adapt-update model (manifest, pristine hashes,
 
 ### Layout
 
-HOME is `${FACTORY_HOME_ROOT:-~/.claude/factory}/<repo-basename>-<hash8>/`,
+HOME is `${FACTORY_HOME_ROOT:-~/.superpowers-factory}/<repo-basename>-<hash8>/`,
 where `hash8` is the first 8 hex characters of sha256 of the repo's real
 top-level path. Keying on the path, not the origin URL, gives two clones of
 one repo separate state; worktrees belong to one clone.
+
+Not under `~/.claude/` or `~/.config/factory/`: every agent's settings deny
+`Write(~/.claude/**)` and `Read(~/.config/factory/**)`, and agents write their
+reports into the job folder with the Write tool.
 
 ```
 <HOME>/
@@ -97,6 +101,11 @@ hooks use this tool. The factory's own scripts never need it.
   any other named path at HOME, not `<repo>/factory`.
 - `bin/gate` and `bin/stop-hook` run `<HOME>/factory/checks.sh` with the
   worktree or repo as cwd.
+- `runner-settings.json` keeps its relative rules (`Bash(factory/bin/job *)`,
+  `Edit(./factory/bin/**)`, ...). The claude runtime rewrites them to absolute
+  HOME rules (`Bash(<HOME>/factory/bin/job *)`, `Edit(//<HOME>/factory/bin/**)`)
+  in each agent's generated settings, so agents still can't edit the factory's
+  code, config or checks.
 - Because `checks.sh` and `config.json` are outside the repo, no PR can change
   them. The default `protected_paths` becomes `[]`. The setting stays for a
   project's own files.
@@ -134,10 +143,32 @@ Install no longer adds `factory/jobs/` or `.worktrees/` to `.gitignore`.
   `<HOME>/jobs-archive/`. It removes the AGENTS.md section and the CI workflow
   and keeps the labels. It never commits.
 - **Plugin hooks and tools**: `hooks/factory-session.py` reads
-  `<HOME>/repo.json` (`installed_from`) for the "older than the plugin"
-  notice. `hooks/factory-learn.py` writes to
+  `<HOME>/factory/manifest.json` (`vendor_hash`) for the "older than the
+  plugin" notice, and offers the move for an in-repo install. `hooks/factory-learn.py` writes to
   `<HOME>/factory/jobs/session-learnings/`. `tools/factory-handoff-check` and
   `tools/factory-review-diff` find factory config through `factory-home`.
+
+### Unattended runs
+
+- launchd and systemd units run `<HOME>/factory/bin/runner tick` with the repo
+  as working directory.
+- GitHub Actions (`runner tick --ci`) can't see a local HOME, so the
+  `factory-state` branch carries it. Its tree becomes HOME's `factory/` folder:
+  code, config, `checks.sh` and `jobs/`.
+  - `runner publish-state` writes HOME's code and config to the branch and
+    keeps the branch's `jobs/`. Install and update (when the project uses
+    Actions mode) and `runner workflow` run it.
+  - A tick restores HOME from the branch, and saves back only `jobs/`, keeping
+    the branch's code and config. A tick can't overwrite code published while
+    it ran.
+  - A branch in the old layout (job folders at the root, no `bin/job`) is read
+    as jobs only. The next `publish-state` moves them under `jobs/`.
+  - The workflow bootstraps HOME before the tick:
+    `git fetch origin factory-state` then
+    `git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/factory-home/factory"`,
+    writes `repo.json` for `$GITHUB_WORKSPACE`, and runs
+    `python3 "$RUNNER_TEMP/factory-home/factory/bin/runner" tick --ci`. Its
+    failure artifact is `$RUNNER_TEMP/factory-home/factory/jobs`.
 
 ### Migrating an in-repo install
 
@@ -152,7 +183,9 @@ one-time move:
 3. `git rm` the in-repo `factory/` and `.claude/skills/factory/`. Remove the
    factory's Stop hook from `.claude/settings.json` with
    `factory-uninstall-settings`. Drop the `factory/jobs/` and `.worktrees/`
-   lines from `.gitignore`.
+   lines from `.gitignore`. Run `job relocate-worktrees`, the `bin/job`
+   command that points each job's recorded `worktree` at `<HOME>/worktrees/<id>`
+   (`bin/job` stays the only writer of `job.json`).
 4. Rewrite the AGENTS.md section and the CI workflow as install would.
 5. Leave everything staged for the human to commit.
 
@@ -191,6 +224,11 @@ at the installed copy are updated or removed.
 - `/factory-uninstall` leaves no `<HOME>/factory/` and keeps history in
   `<HOME>/jobs-archive/`.
 - Doctor warns when the CI workflow's commands differ from `checks.sh`.
+- An Actions tick restores HOME from `factory-state`, runs, and pushes back
+  only `jobs/`. `runner publish-state` updates code and config and keeps
+  `jobs/`. An old-layout branch is read as jobs.
+- Agent settings deny editing `<HOME>/factory/bin/**`, `config.json`,
+  `checks.sh` and `runner-settings.json`.
 
 ## Testing
 
