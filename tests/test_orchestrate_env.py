@@ -6,11 +6,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from script_loader import load_script
+from installed_project import installed_script
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugin"
-ORCHESTRATE = PLUGIN / "vendor" / "factory" / "factory" / "bin" / "orchestrate"
 CONFIG = {"base_branch": "main", "runtime": "codex",
           "runtimes": {"claude": {"credential_env": "CLAUDE_CODE_OAUTH_TOKEN"},
                        "codex": {"credential_env": "OPENAI_API_KEY"},
@@ -19,7 +18,7 @@ CONFIG = {"base_branch": "main", "runtime": "codex",
 
 class OrchestrateEnvTest(unittest.TestCase):
     def setUp(self):
-        self.orch = load_script(ORCHESTRATE, "orchestrate_env_under_test")
+        self.orch = installed_script(self, "orchestrate", "orchestrate_env_under_test")
         self.seen = {}
         seen = self.seen
 
@@ -36,10 +35,10 @@ class OrchestrateEnvTest(unittest.TestCase):
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        cli = types.SimpleNamespace(repo=REPO, config=lambda: CONFIG)
+        cli = types.SimpleNamespace(repo=REPO, factory=REPO / "factory", config=lambda: CONFIG)
         runtime = types.SimpleNamespace(NAME="codex", BINARY="true", CAPS={"stop_hook": False})
         for target, name, value in ((self.orch, "lock_path", lambda: Path(tmp.name) / "factory-orchestrate.lock"),
-                                    (self.orch, "Loop", RecordingLoop), (self.orch, "JobCli", lambda repo: cli),
+                                    (self.orch, "Loop", RecordingLoop), (self.orch, "JobCli", lambda repo, factory: cli),
                                     (self.orch.runtimes, "load", lambda name: runtime)):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
@@ -64,9 +63,9 @@ class OrchestrateEnvTest(unittest.TestCase):
 
     def test_claude_agents_also_get_the_anthropic_variables(self):
         claude = {**CONFIG, "runtime": "claude"}
-        cli = types.SimpleNamespace(repo=REPO, config=lambda: claude)
+        cli = types.SimpleNamespace(repo=REPO, factory=REPO / "factory", config=lambda: claude)
         env = {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "ANTHROPIC_BASE_URL": "http://x", "OPENAI_API_KEY": "leak"}
-        with mock.patch.object(self.orch, "JobCli", lambda repo: cli), mock.patch.dict(os.environ, env):
+        with mock.patch.object(self.orch, "JobCli", lambda repo, factory: cli), mock.patch.dict(os.environ, env):
             self.assertEqual(self.orch.main(["run"]), 0)
         self.assertEqual(self.seen["agent_env"], {"CLAUDE_CODE_OAUTH_TOKEN": "tok", "ANTHROPIC_BASE_URL": "http://x"})
 

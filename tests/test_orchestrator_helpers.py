@@ -16,7 +16,7 @@ JOB = {"id": "004-dark-mode", "worktree": "/r/.worktrees/004-dark-mode", "branch
 
 class AgentsTest(unittest.TestCase):
     def test_every_vendored_agent_loads(self):
-        repo = PLUGIN / "vendor" / "factory"
+        repo = PLUGIN / "vendor" / "factory" / "factory"
         for role in ("intake", "spec-writer", "builder", "approver", "learner", "advisor",
                      "reviewer-code", "reviewer-security", "reviewer-ux", "reviewer-ui"):
             a = agents.load(repo, role)
@@ -32,18 +32,19 @@ class AgentsTest(unittest.TestCase):
             d.mkdir(parents=True)
             (d / "x.md").write_text("---\nname: x\naccess: maybe\n---\nbody\n")
             with self.assertRaisesRegex(ValueError, "access must be read or write"):
-                agents.load(Path(tmp), "x")
+                agents.load(Path(tmp) / "factory", "x")
 
 
 class PromptsTest(unittest.TestCase):
     def test_header_is_the_skill_header(self):
-        self.assertEqual(prompts.header(REPO, JOB, "main"),
+        self.assertEqual(prompts.header(REPO, REPO / "factory", JOB, "main"),
                          "Job: 004-dark-mode. Job folder: /r/factory/jobs/004-dark-mode/. Main checkout: /r. "
+                         "Factory home: /r. "
                          "Worktree: /r/.worktrees/004-dark-mode. Branch: factory/004-dark-mode. "
                          "Base: origin/main. Issue: #12.")
 
     def test_header_without_worktree_and_with_tasks(self):
-        line = prompts.header(REPO, {**JOB, "tasks": "4-7", "plan_tasks": 12}, "main", worktree=False)
+        line = prompts.header(REPO, REPO / "factory", {**JOB, "tasks": "4-7", "plan_tasks": 12}, "main", worktree=False)
         self.assertIn("Worktree: none, it doesn't exist yet. Work in the main checkout.", line)
         self.assertTrue(line.endswith("Issue: #12. Tasks: 4-7 of 12."))
 
@@ -68,7 +69,7 @@ class PromptsTest(unittest.TestCase):
         self.assertTrue(prompts.advised("Do X.\n").endswith("Do X."))
         self.assertEqual(prompts.changes(1, 2), "Round 1 reviews are in round-1/. Address every VERDICT: CHANGES, "
                                                 "push, and update build.md for round 2.")
-        self.assertEqual(prompts.learner(REPO, "missing-test", "missing-test"),
+        self.assertEqual(prompts.learner(REPO / "factory", "missing-test", "missing-test"),
                          "Job folder: /r/factory/jobs/learning/missing-test/. missing-test")
 
 
@@ -80,7 +81,7 @@ class JobCliTest(unittest.TestCase):
             (repo / "factory" / "bin" / "job").write_text(
                 "import sys\ndata = sys.stdin.read()\nprint('args', *sys.argv[1:], data)\n"
                 "sys.exit(3 if 'bad' in sys.argv else 0)\n")
-            cli = jobcli.JobCli(repo)
+            cli = jobcli.JobCli(repo, repo / "factory")
             out = cli.job("advance", "001-x", "spec", stdin="hi")
             self.assertTrue(out.ok)
             self.assertEqual(out.out.strip(), "args advance 001-x spec hi")
@@ -94,7 +95,7 @@ class JobCliTest(unittest.TestCase):
             (repo / "factory" / "bin").mkdir(parents=True)
             (repo / "factory" / "bin" / "job").write_text("import sys\nprint(repr(sys.stdin.read()))\n")
             code = ("import sys; sys.path.insert(0, sys.argv[1]); from orchestrator import jobcli; "
-                    "print(jobcli.JobCli(sys.argv[2]).job('queue').out, end='')")
+                    "print(jobcli.JobCli(sys.argv[2], sys.argv[2] + '/factory').job('queue').out, end='')")
             lib = str(PLUGIN / "vendor" / "factory" / "factory" / "lib")
             proc = subprocess.Popen([sys.executable, "-c", code, lib, tmp], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, text=True)

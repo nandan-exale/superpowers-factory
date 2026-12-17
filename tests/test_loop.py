@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from orchestrator import loop as loop_mod  # noqa: E402
 from orchestrator.jobcli import Out  # noqa: E402
 from orchestrator.pipeline import Spawn  # noqa: E402
+from installed_project import InstalledProject  # noqa: E402
 from test_pipeline import FakeCli  # noqa: E402
 
 AGENT = """import json, os, sys, time
@@ -231,11 +232,12 @@ class LoopTest(LoopCase):
 
 class OrchestrateScriptTest(unittest.TestCase):
     def test_usage_on_bad_arguments(self):
-        script = PLUGIN / "vendor" / "factory" / "factory" / "bin" / "orchestrate"
-        res = subprocess.run([sys.executable, str(script), "nonsense"], capture_output=True, text=True)
-        self.assertEqual(res.returncode, 2)
-        self.assertIn("orchestrate run", res.stderr)
-        self.assertTrue(os.access(script, os.X_OK))
+        with tempfile.TemporaryDirectory() as tmp:
+            script = InstalledProject(tmp).root / "factory" / "bin" / "orchestrate"
+            res = subprocess.run([sys.executable, str(script), "nonsense"], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("orchestrate run", res.stderr)
+            self.assertTrue(os.access(script, os.X_OK))
 
     FAKE_JOB = """import json, os, sys
 with open(os.environ["FAKE_RECORD"], "a") as f:
@@ -315,6 +317,7 @@ print(json.dumps({"type": "result", "session_id": "s", "is_error": False, "total
             shutil.copy2(vendor / "bin" / "orchestrate", root / "factory" / "bin" / "orchestrate")
             shutil.copytree(vendor / "lib", root / "factory" / "lib",
                             ignore=shutil.ignore_patterns("__pycache__"))
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)  # a legacy install: home is the repo
             res = subprocess.run([sys.executable, str(root / "factory" / "bin" / "orchestrate"), "nonsense"],
                                  capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": ""})
             self.assertEqual(res.returncode, 2, res.stderr)

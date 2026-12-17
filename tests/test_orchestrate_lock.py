@@ -11,10 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from script_loader import load_script
+from installed_project import installed_script
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugin"
-ORCHESTRATE = PLUGIN / "vendor" / "factory" / "factory" / "bin" / "orchestrate"
 BUSY_LINE = "orchestrate: another factory run is active in this clone\n"
 CONFIG = {"base_branch": "main", "runtime": "codex", "runtimes": {"codex": {"credential_env": "OPENAI_API_KEY"}}}
 GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
@@ -35,7 +34,7 @@ class OrchestrateLockTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "--allow-empty", "-m", "init")
         self.lock_path = self.repo / ".git" / "factory-orchestrate.lock"
 
-        self.orch = load_script(ORCHESTRATE, "orchestrate_lock_under_test")
+        self.orch = installed_script(self, "orchestrate", "orchestrate_lock_under_test")
         self.runs = []
         self.constructed = []
         test = self
@@ -58,10 +57,10 @@ class OrchestrateLockTest(unittest.TestCase):
             def stop(self):
                 pass
 
-        cli = types.SimpleNamespace(repo=self.repo, config=lambda: CONFIG)
+        cli = types.SimpleNamespace(repo=self.repo, factory=self.repo / "factory", config=lambda: CONFIG)
         runtime = types.SimpleNamespace(NAME="codex", BINARY="true", CAPS={"stop_hook": False})
         for target, name, value in ((self.orch, "REPO", self.repo), (self.orch, "Loop", FakeLoop),
-                                    (self.orch, "JobCli", lambda repo: cli),
+                                    (self.orch, "JobCli", lambda repo, factory: cli),
                                     (self.orch.runtimes, "load", lambda name: runtime)):
             patcher = mock.patch.object(target, name, value)
             patcher.start()

@@ -9,8 +9,7 @@ from pathlib import Path
 
 from budget_case import BudgetCase
 from factory_project import FactoryProject
-
-BIN = Path(__file__).resolve().parents[1] / "plugin" / "vendor" / "factory" / "factory" / "bin"
+from installed_project import InstalledProject
 
 
 class JsonCliTest(BudgetCase):
@@ -102,9 +101,11 @@ class UsageTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         # job finds its repo from its install, so it runs from a built project, not the vendor folder.
         self.project_bin = FactoryProject(tmp.name).factory / "bin"
+        # So do gate and orchestrate.
+        self.installed_bin = InstalledProject(Path(tmp.name) / "installed").root / "factory" / "bin"
 
     def run_script(self, script, *args):
-        bin_dir = self.project_bin if script == "job" else BIN
+        bin_dir = self.project_bin if script == "job" else self.installed_bin
         return subprocess.run([sys.executable, str(bin_dir / script), *args], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=60)
 

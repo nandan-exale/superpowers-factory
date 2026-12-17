@@ -1,7 +1,9 @@
 import json
+import subprocess
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from installed_project import CHECKS_SH, InstalledProject, git
 
@@ -13,6 +15,7 @@ class StopHookTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
         self.p = InstalledProject(tmp.name)
 
     def hook(self, payload=None, stdin=None, **env):
@@ -47,6 +50,15 @@ class StopHookTest(unittest.TestCase):
         self.edit("b")
         self.hook()
         self.assertEqual(self.p.checks_runs(), 2)
+
+    def test_repo_argument_checks_that_tree(self):
+        other = self.tmp / "other"
+        subprocess.run(["git", "clone", "-q", str(self.p.root), str(other)], check=True)
+        (other / "new.txt").write_text("x\n")
+        res = self.p.run("stop-hook", "--repo", str(other), stdin="{}")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.p.checks_runs(), 0)  # it ran in `other`, not in the main checkout
+        self.assertTrue((other / ".git" / "checks-runs").is_file())
 
     def test_untracked_file_changes_key(self):
         self.edit()

@@ -11,7 +11,7 @@ from orchestrator import prompts  # noqa: E402
 class PartsWordingTest(unittest.TestCase):
     def test_header_carries_the_range(self):
         job = {"id": "004-x", "worktree": "/w", "branch": "b", "issue": 1, "tasks": "4-7", "plan_tasks": 12}
-        self.assertTrue(prompts.header(Path("/r"), job, "main").endswith(" Tasks: 4-7 of 12."))
+        self.assertTrue(prompts.header(Path("/r"), Path("/r/factory"), job, "main").endswith(" Tasks: 4-7 of 12."))
 
     def test_builder_does_only_its_range(self):
         self.assertIn("carry out only the tasks in `Tasks:`", (AGENTS / "builder.md").read_text())

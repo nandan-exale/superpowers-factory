@@ -95,6 +95,14 @@ sys.exit(int(os.environ.get(f"FAKE_{{name}}_EXIT", "0")))
 """
 
 
+def installed_script(case, script, name):
+    """A factory/bin script loaded from a built project. Scripts find their repo through layout, so they
+    can't load from the vendor folder."""
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    return load_script(name, InstalledProject(tmp.name).root / "factory" / "bin" / script)
+
+
 def load_script(name, path):
     """Import an extensionless script such as factory/bin/runner as a module."""
     loader = importlib.machinery.SourceFileLoader(name, str(path))
