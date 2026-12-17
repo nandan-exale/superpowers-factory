@@ -1,3 +1,4 @@
+import fcntl
 import json
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from installed_project import InstalledProject, git
+from installed_project import InstalledProject, git, installed_script, load_script
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugin"
 sys.path.insert(0, str(PLUGIN / "tools"))
@@ -22,7 +23,11 @@ class MigrateBase(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.p = InstalledProject(self.tmp, legacy=True)
         self.homes = self.tmp / "homes"
-        self.env = {**self.p.env(), "FACTORY_HOME_ROOT": str(self.homes)}
+        # HOME is a temp folder (where the old runner's plist or systemd units would be), and launchctl and
+        # systemctl are the fakes p.env() puts on PATH: no test looks at the real scheduler.
+        self.user_home = self.tmp / "user-home"
+        self.user_home.mkdir()
+        self.env = {**self.p.env(), "FACTORY_HOME_ROOT": str(self.homes), "HOME": str(self.user_home)}
         patch = mock.patch.dict("os.environ", {"FACTORY_HOME_ROOT": str(self.homes)})
         patch.start()
         self.addCleanup(patch.stop)
@@ -144,6 +149,101 @@ class MigrateTest(MigrateBase):
         (home / "factory/manifest.json").write_text(json.dumps(manifest))
         res = subprocess.run([*plan, str(home)], capture_output=True, text=True, env=self.env)
         self.assertIn(f"merge\t{gate}", res.stdout, "both changed: offered as a merge")
+
+
+MIGRATE = load_script("factory_migrate", PLUGIN / "tools" / "factory-migrate")
+
+
+class OldRunnerTest(MigrateBase):
+    """A tick of the old in-repo runner during the move could write job state the move then deletes, and
+    after it the scheduler would run a deleted script. Migrate refuses while either can happen."""
+
+    def runner_path(self):
+        return str(self.p.root / "factory" / "bin" / "runner")
+
+    def schedule_old_runner(self, runner_path):
+        """What `runner install` leaves: a plist on macOS, systemd units on Linux (both written here, so
+        the test means the same on either)."""
+        agents = self.user_home / "Library" / "LaunchAgents"
+        agents.mkdir(parents=True)
+        (agents / f"{MIGRATE.launchd_label(self.p.root)}.plist").write_text(
+            f"<plist><array><string>{runner_path}</string><string>tick</string></array></plist>\n")
+        units = self.user_home / ".config" / "systemd" / "user"
+        units.mkdir(parents=True)
+        unit = MIGRATE.systemd_unit(self.p.root)
+        (units / f"{unit}.service").write_text(f"[Service]\nExecStart=/usr/bin/python3 {runner_path} tick\n")
+        (units / f"{unit}.timer").write_text("[Timer]\nOnUnitActiveSec=10min\n")
+
+    def assert_untouched(self, res):
+        self.assertNotEqual(res.returncode, 0)
+        self.assertTrue((self.p.root / "factory/bin/job").is_file())
+        self.assertFalse((self.target() / "factory").exists())
+        self.assertEqual(git(self.p.root, "status", "--porcelain"), "")
+
+    def test_names_match_the_runners(self):
+        runner = installed_script(self, "runner", "runner_for_migrate")
+        self.assertEqual(MIGRATE.launchd_label(runner.REPO), runner.label())
+        self.assertEqual(MIGRATE.systemd_unit(runner.REPO), runner.unit_name())
+
+    def test_refuses_while_the_old_runner_is_installed(self):
+        self.schedule_old_runner(self.runner_path())
+        res = self.migrate()
+        self.assert_untouched(res)
+        self.assertIn(f"{self.runner_path()} uninstall", res.stderr)
+
+    def test_refuses_while_the_old_runner_is_loaded_without_its_file(self):
+        env = {"FAKE_LAUNCHCTL_OUT": f"arguments = {{ python3 {self.runner_path()} tick }}\n",
+               "FAKE_SYSTEMCTL_OUT": f"ExecStart=python3 {self.runner_path()} tick\n"}
+        res = subprocess.run([sys.executable, str(PLUGIN / "tools" / "factory-migrate")], cwd=self.p.root,
+                             capture_output=True, text=True, env={**self.env, **env})
+        self.assert_untouched(res)
+        self.assertIn("runner uninstall", res.stderr)
+
+    def test_a_runner_installed_from_the_home_is_not_the_old_one(self):
+        self.schedule_old_runner(str(self.target() / "factory" / "bin" / "runner"))
+        res = self.migrate()
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_keep_flags_refuse_while_the_old_runner_is_installed(self):
+        self.assertEqual(self.migrate().returncode, 0)
+        git(self.p.root, "reset", "-q", "--hard")
+        self.schedule_old_runner(self.runner_path())
+        for flag in ("--keep-home", "--keep-repo"):
+            res = self.migrate(flag)
+            self.assertNotEqual(res.returncode, 0, flag)
+            self.assertIn("runner uninstall", res.stderr)
+            self.assertTrue((self.p.root / "factory/bin/job").is_file())
+            self.assertFalse((self.target() / "factory-set-aside").exists())
+
+    def hold_run_lock(self):
+        lock = open(self.p.root / ".git" / "factory-orchestrate.lock", "w")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_refuses_while_a_factory_run_holds_the_lock(self):
+        self.hold_run_lock()
+        res = self.migrate()
+        self.assert_untouched(res)
+        self.assertIn("factory run is in progress", res.stderr)
+
+    def test_keep_flags_refuse_while_a_factory_run_holds_the_lock(self):
+        self.assertEqual(self.migrate().returncode, 0)
+        git(self.p.root, "reset", "-q", "--hard")
+        self.hold_run_lock()
+        for flag in ("--keep-home", "--keep-repo"):
+            res = self.migrate(flag)
+            self.assertNotEqual(res.returncode, 0, flag)
+            self.assertIn("factory run is in progress", res.stderr)
+            self.assertTrue((self.p.root / "factory/bin/job").is_file())
+
+    def test_the_lock_is_held_for_the_whole_move(self):
+        top = self.p.root
+        with MIGRATE.run_locks(top, self.target()):
+            with open(top / ".git" / "factory-orchestrate.lock", "w") as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(top / ".git" / "factory-orchestrate.lock", "w") as other:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class TwoCopiesTest(MigrateBase):

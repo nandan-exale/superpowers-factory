@@ -24,6 +24,12 @@ class UpdateSkillHomeTest(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("rm -rf", text)
 
+    def test_update_stops_the_old_runner_before_the_move_and_offers_the_homes_after(self):
+        text = (PLUGIN / "skills/factory-update/SKILL.md").read_text()
+        uninstall = text.index("factory/bin/runner uninstall")
+        self.assertLess(uninstall, text.index('Run `"$BIN/factory-migrate"`'))
+        self.assertIn('"$HOME_DIR/factory/bin/runner" install', text)
+
     def test_uninstall_removes_the_home_and_keeps_history(self):
         text = (PLUGIN / "skills/factory-uninstall/SKILL.md").read_text()
         for needle in ('"$HOME_DIR/jobs-archive"', "git worktree remove", "git worktree prune"):

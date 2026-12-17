@@ -51,12 +51,29 @@ in Claude Code. Don't download it yourself.
       for f in <the edited paths>; do mkdir -p "$(dirname "$SAVED/$f")" && cp "$f" "$SAVED/$f"; done
       ```
 
-   b. **Move.** Run `"$BIN/factory-migrate"`. If it refuses because of a
-      job worktree or uncommitted changes, show its message and stop. If it
-      says the project already has a factory home, go to **Two copies**
-      below. Otherwise it prints `moved: <home>`; go on.
+   b. **Stop the old runner.** A project that ran the factory on a schedule
+      on this machine has a LaunchAgent (macOS) or systemd user timer
+      running `factory/bin/runner tick` from the repo, which the move
+      deletes. Check, and remember whether it was there:
 
-   c. **Put the edits back** into the home, then let steps 1-3 treat them as
+      ```bash
+      factory/bin/runner status
+      ```
+
+      If it says `<label>: loaded` (macOS) or lists the timer (Linux), run
+      `factory/bin/runner uninstall` now (`factory-migrate` refuses while it
+      is scheduled, and while a factory run is in progress).
+
+   c. **Move.** Run `"$BIN/factory-migrate"`. If it refuses because of a
+      job worktree, uncommitted changes, a run in progress or the old
+      runner, show its message and stop. If it
+      says the project already has a factory home, go to **Two copies**
+      below. Otherwise it prints `moved: <home>`; go on. If you uninstalled
+      the old runner in b, offer to schedule the home's in its place
+      (local mode) once the update is done:
+      `"$HOME_DIR/factory/bin/runner" install`.
+
+   d. **Put the edits back** into the home, then let steps 1-3 treat them as
       they treat any adaptation:
 
       ```bash
@@ -96,10 +113,10 @@ in Claude Code. Don't download it yourself.
      `<home>/jobs-archive/from-repo/` and removes the repo copy as a move
      does. The repo copy's edits aren't carried: for each saved file under
      `factory/`, show `diff -u "$HOME_DIR/<path>" "$SAVED/<path>"` and ask
-     whether to carry the change into the home's copy (`$HOME_DIR` as in c).
+     whether to carry the change into the home's copy (`$HOME_DIR` as in d).
    - **The repo copy**. Run `"$BIN/factory-migrate" --keep-repo`. It moves
      the home's `factory/`, jobs included, aside to
-     `<home>/factory-set-aside/`, then moves the repo copy in. Go on with c.
+     `<home>/factory-set-aside/`, then moves the repo copy in. Go on with d.
 
    Either may refuse (a job worktree, uncommitted changes, an earlier
    archive or set-aside in the way): show its message and stop. Never
