@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Move an in-repo factory install (factory/, .claude/skills/factory/) into the project's factory home.
+
+Usage (from the project): factory-migrate
+
+Copies the plugin's current factory into the home, then this project's adapted config.json, checks.sh,
+runner-settings.json, manifest.json and jobs/. Points every job's worktree at the home (through the home's
+bin/job), removes the in-repo copy with `git rm`, the Stop hook from .claude/settings.json and the two
+.gitignore lines, and leaves it all staged. Untracked files in factory/ other than jobs/ stay where they are
+and are listed. Refuses while a job worktree exists, while a tracked factory file it
+wouldn't carry over has uncommitted edits, and when the home already holds a factory/ (both copies
+are then left untouched, with the jobs each holds listed). Never commits.
+"""
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import factory_home  # noqa: E402
+from factory_files import FILES, vendor_dir  # noqa: E402
+
+CARRIED = ("factory/config.json", "factory/checks.sh", "factory/runner-settings.json", "factory/manifest.json")
+IGNORED = ("/factory/jobs/", "/.worktrees/", "factory/jobs/", ".worktrees/")
+
+
+def die(message):
+    print(f"factory-migrate: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def git(top, *args):
+    res = subprocess.run(["git", *args], cwd=top, capture_output=True, text=True)
+    if res.returncode != 0:
+        die(f"git {' '.join(args)} failed: {res.stderr.strip()}")
+    return res.stdout
+
+
+def uncommitted_edits(top):
+    """Tracked factory files changed since the last commit that the move wouldn't carry over: the home gets
+    the plugin's copy of them, so their edits would be lost."""
+    out = git(top, "status", "--porcelain", "--untracked-files=no", "--", "factory", ".claude/skills/factory")
+    return sorted(line[3:] for line in out.splitlines() if line[3:] not in CARRIED)
+
+
+def job_ids(factory):
+    jobs = factory / "jobs"
+    return sorted(p.name for p in jobs.iterdir() if p.is_dir()) if jobs.is_dir() else []
+
+
+def refuse_two_copies(top, target):
+    ours, theirs = job_ids(top / "factory"), job_ids(target / "factory")
+    die(f"{top} already has a factory home at {target}, and an old copy in {top / 'factory'}. Neither was "
+        f"changed. Jobs in the repo: {', '.join(ours) or 'none'}; jobs in the home: {', '.join(theirs) or 'none'}. "
+        f"Keep one: move any job you need into it, then delete the other copy's factory/ folder "
+        f"(in the repo: git rm -r factory .claude/skills/factory) and run this again if the repo copy is kept.")
+
+
+def fill_home(top, home):
+    vendor = vendor_dir()
+    for rel in FILES:
+        if rel.startswith("factory/") and (vendor / rel).is_file():
+            (home / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(vendor / rel, home / rel)
+    for rel in CARRIED:
+        if (top / rel).is_file():
+            shutil.copy2(top / rel, home / rel)
+    if (top / "factory" / "jobs").is_dir():
+        shutil.copytree(top / "factory" / "jobs", home / "factory" / "jobs")
+    subprocess.run([sys.executable, str(home / "factory" / "bin" / "job"), "relocate-worktrees"], check=True)
+
+
+def clear_repo_copy(top):
+    """`git rm` the tracked copy; delete the jobs (now in the home) and caches; list whatever else is left."""
+    git(top, "rm", "-rqf", "--ignore-unmatch", "factory", ".claude/skills/factory")
+    factory = top / "factory"
+    if not factory.is_dir():
+        return []
+    shutil.rmtree(factory / "jobs", ignore_errors=True)
+    for cache in sorted(factory.rglob("__pycache__"), reverse=True):
+        shutil.rmtree(cache, ignore_errors=True)
+    for folder in sorted((p for p in factory.rglob("*") if p.is_dir()), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    if not any(factory.iterdir()):
+        factory.rmdir()
+        return []
+    return sorted(str(p.relative_to(top)) for p in factory.rglob("*") if p.is_file())
+
+
+def unhook(top):
+    subprocess.run([sys.executable, str(TOOLS / "factory-uninstall-settings"), str(top)], check=True,
+                   stdout=subprocess.DEVNULL)
+    if (top / ".claude" / "settings.json").exists():
+        git(top, "add", ".claude/settings.json")
+    gitignore = top / ".gitignore"
+    if gitignore.is_file():
+        lines = gitignore.read_text().splitlines(keepends=True)
+        kept = [line for line in lines if line.strip() not in IGNORED]
+        if kept != lines:
+            gitignore.write_text("".join(kept))
+            git(top, "add", ".gitignore")
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        top = factory_home.main_checkout(".")
+    except factory_home.NotARepo as exc:
+        die(str(exc))
+    if not (top / "factory" / "bin" / "job").is_file():
+        die("no factory/ in this repo; nothing to move")
+    worktrees = top / ".worktrees"
+    live = sorted(str(p.relative_to(top)) for p in worktrees.iterdir()) if worktrees.is_dir() else []
+    if live:
+        die("finish or remove these job worktrees first: " + ", ".join(live))
+    edited = uncommitted_edits(top)
+    if edited:
+        die("commit or undo these uncommitted changes first (the move would drop them): " + ", ".join(edited))
+    target = factory_home.path_for(top)
+    if (target / "factory").exists():
+        refuse_two_copies(top, target)
+    home = factory_home.create(top)
+    try:
+        fill_home(top, home)
+    except BaseException as exc:
+        # The repo copy is untouched; drop the half-made home copy so a rerun isn't refused.
+        shutil.rmtree(home / "factory", ignore_errors=True)
+        if isinstance(exc, subprocess.CalledProcessError):
+            die("the home's bin/job couldn't move the jobs (above); nothing was changed in the repo")
+        raise
+    left = clear_repo_copy(top)
+    unhook(top)
+    if left:
+        print("left in the repo (not factory files; move or delete them): " + ", ".join(left))
+    print("staged, not committed: review with `git status` and commit when ready")
+    print(f"moved: {home}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

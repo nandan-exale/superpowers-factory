@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show, and optionally apply, how a project's factory differs from the plugin's.
 
-Usage: factory-update-plan <project> [--apply-safe | --resolved <path>]
+Usage: factory-update-plan <factory home> [--apply-safe | --resolved <path>]
 
 Prints `<group>\t<path>` per vendored file. Groups: new, unchanged, safe,
 merge, owned (factory/checks.sh, never touched), config (factory/config.json:
