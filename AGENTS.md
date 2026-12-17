@@ -22,7 +22,7 @@ Add new entries as a single-line bullet, in alphabetical order by the bullet's f
 - `plugin/vendor/factory/`: the vendored factory, with edits.
 - `plugin/vendor/factory/factory/agents/`: the vendored factory's agents.
 - `plugin/vendor/factory/factory/bin/job`: the job state machine.
-- `plugin/vendor/factory/factory/bin/orchestrate` (with `plugin/vendor/factory/factory/lib/orchestrator/`): the orchestrator; `plugin/vendor/factory/.claude/skills/factory` is its entry point.
+- `plugin/vendor/factory/factory/bin/orchestrate` (with `plugin/vendor/factory/factory/lib/orchestrator/`): the orchestrator; `plugin/skills/factory` is its entry point.
 - `plugin/vendor/factory/factory/config.json`: holds models, efforts and routing.
 - `plugin/vendor/factory/factory/lib/reporting.py`: the report and digest, which `plugin/vendor/factory/factory/bin/job` calls with its helpers passed in.
 - `plugin/vendor/factory/factory/lib/review_page.py`: renders the escalated-job review page (`review.html`), pure, from data `plugin/vendor/factory/factory/bin/job` gathers.
