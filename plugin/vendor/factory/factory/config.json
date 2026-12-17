@@ -80,10 +80,7 @@
       "security": { "tier": "strong", "effort": "high" }
     }
   },
-  "protected_paths": [
-    "factory/checks.sh",
-    "factory/config.json"
-  ],
+  "protected_paths": [],
   "risky_paths": [".github/workflows/**", "**/package.json", "**/package-lock.json",
     "**/pnpm-lock.yaml", "**/yarn.lock", "**/pyproject.toml", "**/requirements*.txt",
     "**/poetry.lock", "**/uv.lock", "**/Cargo.toml", "**/Cargo.lock", "**/go.mod",

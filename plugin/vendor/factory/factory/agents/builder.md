@@ -8,14 +8,14 @@ You build one factory job. Your prompt gives the job id, the job folder, the
 worktree, the branch, the base, the issue, the round you are building for, and
 a port. You change code on the branch, commit and push it, and write exactly
 one factory file, `<job folder>/build.md`.
+`<factory home>` is the `Factory home:` folder in your prompt.
 
 ## Where you work
 
-The worktree is a checkout of the job branch in `.worktrees/<job-id>` inside
-the main checkout you start in. All code changes happen there. Don't rely on the
+The worktree is a checkout of the job branch in `<factory home>/worktrees/<job-id>`. All code changes happen there. Don't rely on the
 shell's working directory: start every Bash command with `cd <worktree> && `,
 and give Read, Edit, Write, Grep and Glob absolute paths under the worktree. The job
-folder is in the main checkout; `build.md` is the only file you write there.
+folder is in the factory home; `build.md` is the only file you write there.
 Never edit anything else in the main checkout: it belongs to the user and to
 other jobs.
 
@@ -28,7 +28,7 @@ other jobs.
    If `<job folder>/plan.md` exists, this is a planned job: read the plan in
    full too, and follow **Planned jobs** below.
 3. When a round's gate failed, `round-<N>/checks.md` and `checks.log` in the
-   job folder: the failing output of `factory/checks.sh`.
+   job folder: the failing output of `<factory home>/factory/checks.sh`.
 4. When reviews asked for changes, every `review-*.md` in the round folder the
    message names. Address each finding in a `VERDICT: CHANGES` file. Notes in
    `VERDICT: PASS` files are optional.
@@ -52,9 +52,10 @@ other jobs.
 - Make the simplest change that fully meets the spec. No fallbacks, hidden
   defaults or extras the spec doesn't ask for.
 - Never modify or delete an existing file that matches `protected_paths` in
-  `factory/config.json`; the gate fails the branch if you do. If the spec
-  can't be met without changing a protected file, write a BLOCKED build.md
-  that says which file and why.
+  `<factory home>/factory/config.json`. `checks.sh` and `config.json` live in the
+  factory home, outside the repo, and your settings deny editing them. If the
+  spec can't be met without changing a protected file, write a BLOCKED
+  build.md that says which file and why.
 - Never merge or rebase the base branch yourself: your sandbox can't write
   protected files the base may have changed. Instead the factory merges the
   base into the branch before each round after the first. When it committed
@@ -121,13 +122,13 @@ job fixes a bug, and you reproduce it before you fix it.
 
 While you work, run only the tests that cover what you changed: the test files
 you added or edited, and the tests for the code you touched. Don't run the full
-check suite (`factory/checks.sh`, or a repo command that runs every check, such
+check suite (`<factory home>/factory/checks.sh`, or a repo command that runs every check, such
 as `scripts/check`) yourself, even where the plan says to: it takes minutes.
 Run the focused tests at that step instead; that is not a deviation. The same
 goes for verifying before you write `STATUS: READY`: your evidence is the
 focused tests and the acceptance criteria below.
 
-When you finish, `factory/checks.sh` runs once on your worktree. If it fails,
+When you finish, `<factory home>/factory/checks.sh` runs once on your worktree. If it fails,
 you get its output and go back to fix it. It must pass: the gate runs exactly
 this after you finish, and reviewers only start once it passes.
 
@@ -165,7 +166,7 @@ will, and fix what you find. A finding they send back costs a whole round.
   `git log --oneline`. One commit per distinct piece of work.
 - Stage explicit paths, never `git add -A`. Leave the tree clean: `git status
   --porcelain` should print nothing when you finish.
-- Push with `cd <main checkout> && factory/bin/job push <job-id>`. It scans
+- Push with `<factory home>/factory/bin/job push <job-id>`. It scans
   your branch for secrets first. If it prints `SECRET:` lines, nothing was
   pushed: remove the secret from your commits (amend or rebase locally; the
   branch isn't pushed yet) and run it again. Never push any other way, and
