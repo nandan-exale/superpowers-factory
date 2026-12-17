@@ -32,6 +32,26 @@ class FactoryStopHookTest(unittest.TestCase):
             res = self.run_hook(plain, env)
             self.assertEqual((res.returncode, res.stdout, res.stderr), (0, "", ""))
 
+    def test_without_git_it_does_nothing_quietly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = InstalledProject(tmp)
+            env = {**p.env(), **p.place_home(Path(tmp) / "homes"), "PATH": str(p.toolbin)}
+            (p.root / "x.txt").write_text("x")
+            res = self.run_hook(p.root, env)
+            self.assertEqual((res.returncode, res.stdout, res.stderr), (0, "", ""))
+            self.assertEqual(p.checks_runs(), 0)
+
+    def test_a_missing_project_dir_does_nothing_quietly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = InstalledProject(tmp)
+            env = {**p.env(), **p.place_home(Path(tmp) / "homes")}
+            gone = Path(tmp) / "gone"
+            res = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "factory-stop.py")], input="{}",
+                                 capture_output=True, text=True, cwd=p.root,
+                                 env={**env, "CLAUDE_PROJECT_DIR": str(gone)})
+            self.assertEqual((res.returncode, res.stdout, res.stderr), (0, "", ""))
+            self.assertEqual(p.checks_runs(), 0)
+
     def test_runner_session_does_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = InstalledProject(tmp)

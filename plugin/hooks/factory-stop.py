@@ -16,19 +16,20 @@ def main():
     event = sys.stdin.read()
     if os.environ.get("FACTORY_RUNNER"):  # unattended runner sessions run the gate instead
         return 0
-    start = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    # No git, or a project folder that's gone: not ours to report on; a hook never prints a traceback.
     try:
+        start = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
         home = factory_home.find(start)
-    except factory_home.NotARepo:
+        if home is None:
+            return 0
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start,
+                             capture_output=True, text=True).stdout.strip()
+        if not top:
+            return 0
+        res = subprocess.run([sys.executable, str(home / "factory" / "bin" / "stop-hook"), "--repo", top],
+                             input=event, capture_output=True, text=True)
+    except (factory_home.NotARepo, OSError):
         return 0
-    if home is None:
-        return 0
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start,
-                         capture_output=True, text=True).stdout.strip()
-    if not top:
-        return 0
-    res = subprocess.run([sys.executable, str(home / "factory" / "bin" / "stop-hook"), "--repo", top],
-                         input=event, capture_output=True, text=True)
     sys.stdout.write(res.stdout)
     sys.stderr.write(res.stderr)
     return res.returncode
