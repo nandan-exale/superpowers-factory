@@ -358,6 +358,9 @@
     "d6fd22035202760bd567de879462c179fe6c8247d807ec791c2aeca2abd0b822",
     "d70d409b3b5b9a9bbd85c37aef11aa75c86d727ba885724dbaf7c7a163fde202"
   ],
+  "factory/lib/layout.py": [
+    "c9090ba7e215dac3a54defc462f7657bb9ed64c67d4ffcca848edcf0f2f75f33"
+  ],
   "factory/lib/orchestrator/__init__.py": [
     "d5cc3761e383e901c58dbd4f4b8f9442081dfb349e590c0debaec74446e0a924"
   ],
