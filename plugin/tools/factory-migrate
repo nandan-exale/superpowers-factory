@@ -127,8 +127,15 @@ def run_locks(top, target):
 def uncommitted_edits(top, carried=CARRIED):
     """Tracked factory files changed since the last commit that the move wouldn't carry over: the home gets
     the plugin's copy of them, so their edits would be lost."""
-    out = git(top, "status", "--porcelain", "--untracked-files=no", "--", "factory", ".claude/skills/factory")
-    return sorted(line[3:] for line in out.splitlines() if line[3:] not in carried)
+    out = git(top, "status", "--porcelain", "-z", "--untracked-files=no", "--", "factory", ".claude/skills/factory")
+    paths, fields = set(), iter(out.split("\0"))
+    for entry in fields:
+        if not entry:
+            continue
+        paths.add(entry[3:])
+        if entry[0] in "RC" or entry[1] in "RC":  # a rename or copy: its source path is the next field
+            paths.add(next(fields))
+    return sorted(paths - set(carried))
 
 
 def job_ids(factory):

@@ -86,6 +86,18 @@ class MigrateTest(MigrateBase):
         self.assertIn("my gate", (self.p.root / "factory/bin/gate").read_text())
         self.assertFalse(self.homes.exists())
 
+    def test_uncommitted_edits_are_listed_by_their_real_paths(self):
+        odd = self.p.root / "factory" / "notes ü.md"
+        odd.write_text("v1\n")
+        self.p.commit_all("notes")
+        odd.write_text("v2\n")
+        git(self.p.root, "mv", "factory/bin/gate", "factory/bin/gate-old")
+        res = self.migrate()
+        self.assertNotEqual(res.returncode, 0)
+        listed = res.stderr.split(": ", 2)[-1].strip().split(", ")
+        self.assertEqual(sorted(listed), ["factory/bin/gate", "factory/bin/gate-old", "factory/notes ü.md"])
+        self.assertFalse(self.homes.exists())
+
     def test_refuses_when_a_home_already_exists(self):
         self.assertEqual(self.migrate().returncode, 0)
         git(self.p.root, "reset", "-q", "--hard")
