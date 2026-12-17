@@ -45,7 +45,7 @@ def learn(raw):
     import session_learnings
 
     transcript = Path(event["transcript_path"]).read_text(encoding="utf-8", errors="replace")
-    session_learnings.propose(top, session_id, session_learnings.extract(transcript.splitlines()))
+    session_learnings.propose(session_learnings.Where(top, top / "factory"), session_id, session_learnings.extract(transcript.splitlines()))
 
 
 def main():
