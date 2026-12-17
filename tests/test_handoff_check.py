@@ -49,9 +49,9 @@ class HandoffCheckTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        # The plugin tool reads factory/ in the repo until it learns about HOME.
-        self.project = FactoryProject(self.tmp / "proj", home=False)
+        self.project = FactoryProject(self.tmp / "proj")
         self.repo = self.project.repo
+        self.home_env = self.project.place_home(self.tmp / "homes")
         bindir = self.tmp / "fakebin"
         bindir.mkdir()
         for name, text in (("gh", FAKE_GH), ("git", FAKE_GIT)):
@@ -59,7 +59,7 @@ class HandoffCheckTest(unittest.TestCase):
             (bindir / name).chmod(0o755)
         self.record = self.tmp / "calls.jsonl"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "FAKE_"))}
-        self.env.update(PATH=f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_RECORD=str(self.record),
+        self.env.update(**self.home_env, PATH=f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_RECORD=str(self.record),
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
     def calls(self, tool=None):
@@ -105,11 +105,16 @@ class HandoffCheckTest(unittest.TestCase):
             self.assertIn("Usage", res.stderr)
             self.assertEqual(lines, [])
 
+    def test_missing_home_says_install(self):
+        res, _, _ = self.run_check(FACTORY_HOME_ROOT=str(self.tmp / "nowhere"))
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("run /factory-install in this project", res.stdout + res.stderr)
+
     def test_factory_not_installed(self):
-        (self.repo / "factory" / "bin" / "job").chmod(0o644)
+        (self.project.factory / "bin" / "job").chmod(0o644)
         res, lines, _ = self.run_check()
         self.assert_fails(res, lines, "factory-installed")
-        (self.repo / "factory" / "bin" / "job").unlink()
+        (self.project.factory / "bin" / "job").unlink()
         res, lines, _ = self.run_check()
         self.assertIn("FAIL factory-installed:", res.stdout)
 
@@ -198,25 +203,25 @@ class HandoffCheckTest(unittest.TestCase):
         self.assertIn("git fetch origin main failed", res.stdout)
 
     def test_missing_base_branch_config(self):
-        config = json.loads((self.repo / "factory/config.json").read_text())
+        config = json.loads((self.project.factory / "config.json").read_text())
         del config["base_branch"]
-        (self.repo / "factory/config.json").write_text(json.dumps(config))
+        (self.project.factory / "config.json").write_text(json.dumps(config))
         res, lines, facts = self.run_check()
         self.assert_fails(res, lines, "on-origin-base")
         self.assertIn("no usable base_branch", res.stdout)
         self.assertNotIn("base", facts)
 
     def test_unreadable_config_uses_default_labels(self):
-        (self.repo / "factory/config.json").write_text("{not json")
+        (self.project.factory / "config.json").write_text("{not json")
         res, lines, facts = self.run_check()
         self.assert_fails(res, lines, "on-origin-base")
         self.assertIn("PASS labels", lines)
         self.assertEqual(facts["max_tasks_per_part"], "8")
 
     def test_labels_come_from_config(self):
-        config = json.loads((self.repo / "factory/config.json").read_text())
+        config = json.loads((self.project.factory / "config.json").read_text())
         config["labels"]["planned"] = "planned-here"
-        (self.repo / "factory/config.json").write_text(json.dumps(config))
+        (self.project.factory / "config.json").write_text(json.dumps(config))
         res, lines, _ = self.run_check()
         self.assertRegex(res.stdout, r"FAIL labels: missing labels planned-here;")
         searches = [c for c in self.calls("gh") if c[1:3] == ["issue", "list"]]
@@ -239,15 +244,13 @@ class HandoffCheckTest(unittest.TestCase):
         self.assertEqual((facts["tasks"], facts["max_tasks_per_part"]), ("9", "8"))
 
     def test_cap_comes_from_config(self):
-        config_path = self.repo / "factory/config.json"
+        config_path = self.project.factory / "config.json"
         config = json.loads(config_path.read_text())
         del config["handoff"]["max_tasks_per_part"]
         config_path.write_text(json.dumps(config))
-        self.commit_all("no cap")
         self.assertEqual(self.run_check()[2]["max_tasks_per_part"], "8")
         config["handoff"]["max_tasks_per_part"] = 3
         config_path.write_text(json.dumps(config))
-        self.commit_all("cap 3")
         self.assertEqual(self.run_check()[2]["max_tasks_per_part"], "3")
 
     def test_risky_lines_are_listed(self):
@@ -260,7 +263,7 @@ class HandoffCheckTest(unittest.TestCase):
                          ["risky: 5:git push origin main", "risky: 7:git checkout $BASE"])
 
     def test_risky_lines_use_the_base_branch_name(self):
-        config_path = self.repo / "factory/config.json"
+        config_path = self.project.factory / "config.json"
         config = json.loads(config_path.read_text())
         config["base_branch"] = "develop"
         config_path.write_text(json.dumps(config))

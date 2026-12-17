@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 PATH_RULE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*\.md")
 EXCLUDED_DIRS = ("factory/", ".worktrees/")
@@ -22,6 +23,18 @@ TASK_HEADING = re.compile(r"### Task \d+")
 RISKY_ALWAYS = r"git tag|git push|--force|git merge"
 DEFAULT_QUEUE, DEFAULT_PLANNED, DEFAULT_MAX_TASKS = "factory", "factory:planned", 8
 NEEDS_PATHS = ("committed", "clean", "on-origin-base", "no-open-handoff")
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_home  # noqa: E402
+
+
+def factory_dir():
+    try:
+        home = factory_home.find(".")
+    except factory_home.NotARepo:
+        return None
+    return home / "factory" if home else None
 
 
 def run(*argv):
@@ -38,8 +51,11 @@ def one_line(text):
 
 
 def load_config():
+    folder = factory_dir()
+    if folder is None:
+        return {}
     try:
-        with open(os.path.join("factory", "config.json"), encoding="utf-8") as f:
+        with open(folder / "config.json", encoding="utf-8") as f:
             config = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -72,9 +88,10 @@ def base_branch(config):
 
 
 def check_factory_installed():
-    if os.path.isfile("factory/bin/job") and os.access("factory/bin/job", os.X_OK):
+    folder = factory_dir()
+    if folder and os.access(folder / "bin" / "job", os.X_OK):
         return None
-    return "factory/bin/job is missing or not executable; run /factory-install in this project"
+    return "the factory isn't installed for this project; run /factory-install in this project"
 
 
 def check_gh_auth():
@@ -120,7 +137,7 @@ def check_clean(paths):
 
 def check_on_origin_base(base):
     if base is None:
-        return "factory/config.json has no usable base_branch"
+        return "the factory home's config.json has no usable base_branch"
     code, _, err = run("git", "fetch", "origin", base)
     if code != 0:
         return f"git fetch origin {base} failed: {one_line(err)}"

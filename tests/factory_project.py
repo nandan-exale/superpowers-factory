@@ -78,6 +78,18 @@ class FactoryProject:
             (self.home / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
         self.factory = self.home / "factory"
 
+    def place_home(self, homes_root):
+        """Move this project's home to where factory-home looks under homes_root; return the env."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "tools"))
+        import factory_home
+        homes_root = Path(homes_root)
+        homes_root.mkdir(parents=True, exist_ok=True)
+        target = homes_root / factory_home.key(self.repo)
+        self.home.rename(target)
+        self.home, self.factory = target, target / "factory"
+        (target / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
+        return {"FACTORY_HOME_ROOT": str(homes_root)}
+
     def _build(self, root):
         """The ~10 git calls a project costs; done once per process, then copied."""
         git(root, "init", "-q", "--bare", "-b", "main", str(self.origin))

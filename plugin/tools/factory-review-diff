@@ -7,7 +7,7 @@ Usage (from the project root):
 <pr> is a number, #number or a pull request URL; anything else is a branch
 name. Writes diff.patch and about.md to a new temp folder, then prints kind:,
 target:, base:, dir:, ui-lenses: and one file: line per changed file. Exits 0
-on success, 1 when the target, its diff or factory/config.json is unusable,
+on success, 1 when the target, its diff or the factory home's config.json is unusable,
 2 on a usage error. Its only side effect is `git fetch origin <base>` for a
 branch; it never changes a branch, the working tree or anything on GitHub.
 """
@@ -19,11 +19,24 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from urllib.parse import urlparse
 
 PR_NUMBER = re.compile(r"#?(\d+)")
 PR_PATH = re.compile(r"/pull/\d+$")
 DIFF_FILE = re.compile(r' "?b/(.*?)"?$')
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_home  # noqa: E402
+
+
+def factory_dir():
+    try:
+        home = factory_home.find(".")
+    except factory_home.NotARepo:
+        return None
+    return home / "factory" if home else None
 
 
 def run(*argv):
@@ -40,8 +53,11 @@ def one_line(text):
 
 
 def load_config():
+    folder = factory_dir()
+    if folder is None:
+        return {}
     try:
-        with open(os.path.join("factory", "config.json"), encoding="utf-8") as f:
+        with open(folder / "config.json", encoding="utf-8") as f:
             config = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -103,7 +119,7 @@ def branch_diff(branch, base):
     """(target, base, about, diff) of a branch against origin/<base>, or an error message."""
     # A base such as main:refs/heads/x would make the fetch write a local ref.
     if run("git", "check-ref-format", "--branch", base)[0] != 0:
-        return f"base_branch {base!r} in factory/config.json isn't a branch name"
+        return f"base_branch {base!r} in the factory home's config.json isn't a branch name"
     code, _, err = run("git", "fetch", "--no-tags", "origin", base)
     if code != 0:
         return f"git fetch origin {base} failed: {one_line(err)}"
@@ -138,7 +154,7 @@ def main(argv):
     config = load_config()
     base = base_branch(config)
     if base is None:
-        print("factory-review-diff: factory/config.json is missing or has no base_branch; run /factory-install",
+        print("factory-review-diff: the factory home's config.json is missing or has no base_branch; run /factory-install",
               file=sys.stderr)
         return 1
     result = pr_diff(ref) if ref else branch_diff(arg, base)
