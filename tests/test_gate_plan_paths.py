@@ -26,6 +26,7 @@ class GatePlanPathsTest(unittest.TestCase):
         spec = importlib.util.spec_from_loader(loader.name, loader)
         self.gate = importlib.util.module_from_spec(spec)
         loader.exec_module(self.gate)
+        self.gate.CONFIG["protected_paths"] = ["factory/checks.sh", "factory/config.json"]
         self.wt = Path(tmp.name) / "wt"
         git(self.project.repo, "worktree", "add", "-q", "-b", "job", str(self.wt), "origin/main")
 

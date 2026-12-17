@@ -42,6 +42,7 @@ class MergeConflictBackToBuildTest(BudgetCase):
         self.assertNotIn("ci_failed", self.job.advance(self.current(), "needs-human"))
 
     def test_a_conflict_in_a_protected_file_is_not_a_build_round(self):
+        self.job.CONFIG["protected_paths"] = ["factory/config.json"]
         self.assertEqual(self.job.protected_conflicts(self.current(), ["factory/config.json", "app.txt"]),
                          ["factory/config.json"])
         self.assertEqual(self.job.protected_conflicts(self.current(), ["app.txt"]), [])
