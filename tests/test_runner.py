@@ -735,7 +735,7 @@ class MissingToolTest(RunnerCase):
 
 class LabelTest(RunnerCase):
     def modules(self, path):
-        runner = load_script("runner_label", VENDOR / "factory/bin/runner")
+        runner = installed_script(self, "runner", "runner_label")
         doctor = installed_script(self, "doctor", "doctor_label")
         runner.REPO = doctor.REPO = Path(path)
         return runner, doctor

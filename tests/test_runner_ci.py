@@ -50,12 +50,29 @@ class WorkflowTest(CiCase):
         for needle in ('cron: "' + self.runner.cron(runner["interval_minutes"]) + '"', "workflow_dispatch:",
                        "group: factory-runner", "cancel-in-progress: false", "contents: write", "issues: write",
                        "pull-requests: write", "actions: read", "actions/checkout@v4", "fetch-depth: 0",
-                       "bubblewrap socat", "@anthropic-ai/claude-code@2.1.3", "factory/bin/runner tick --ci",
+                       "bubblewrap socat", "@anthropic-ai/claude-code@2.1.3",
+                       '"$RUNNER_TEMP/factory-home/factory/bin/runner" tick --ci', "git archive FETCH_HEAD",
+                       'chmod +x "$home/factory/bin/"*',
+                       '"repo": os.environ["GITHUB_WORKSPACE"]', "${{ runner.temp }}/factory-home/factory/jobs",
                        "secrets.FACTORY_CLAUDE_TOKEN", "secrets.FACTORY_GH_TOKEN",
                        f"timeout-minutes: {runner['max_minutes'] + 10}", "upload-artifact"):
             self.assertIn(needle, text)
         self.assertNotIn("\t", text)
         self.assertTrue(all((len(l) - len(l.lstrip(" "))) % 2 == 0 for l in text.splitlines()))
+
+    def test_workflow_publishes_the_install_to_factory_state(self):
+        self.out(self.runner.cmd_workflow, "2.1.3")
+        files = git(self.tmp, "--git-dir", str(self.origin), "ls-tree", "-r", "--name-only", "factory-state").split()
+        self.assertIn("bin/runner", files)
+        self.assertIn("config.json", files)
+
+    def test_workflow_without_origin_prints_nothing(self):
+        git(self.p.root, "remote", "remove", "origin")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            self.runner.cmd_workflow("2.1.3")
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("couldn't publish", err.getvalue())
 
     def test_cron_has_a_15_minute_floor(self):
         self.assertEqual(self.runner.cron(5), "*/15 * * * *")
@@ -143,7 +160,7 @@ class StateTest(CiCase):
         self.write("runs/big.json", "x" * 1_100_000)
         self.assertTrue(self.call(self.runner.restore_state))
         self.assertTrue(self.call(self.runner.save_state))
-        self.assertEqual(self.state_files(), ["001-a/job.json"])
+        self.assertEqual(self.state_files(), ["jobs/001-a/job.json"])
         (commit,) = self.state_log()
         self.assertEqual(commit.split(), commit.split()[:1])  # no parent: orphan
         self.assertEqual(git(self.p.root, "status", "--porcelain"), "")  # main's index untouched
@@ -177,7 +194,7 @@ class StateTest(CiCase):
         self.assertTrue(self.call(self.runner.save_state))
         newest, parent = self.state_log()[0].split()
         self.assertEqual(parent, git(other, "rev-parse", "HEAD").strip())
-        self.assertIn("002-b/job.json", self.state_files())
+        self.assertIn("jobs/002-b/job.json", self.state_files())
 
     def test_a_rejected_push_is_fetched_rebuilt_and_retried_once(self):
         hook = self.origin / "hooks" / "pre-receive"
@@ -187,7 +204,7 @@ class StateTest(CiCase):
         self.write("001-a/job.json", "{}")
         self.assertTrue(self.call(self.runner.save_state))
         self.assertTrue((self.tmp / "seen").exists())
-        self.assertEqual(self.state_files(), ["001-a/job.json"])
+        self.assertEqual(self.state_files(), ["jobs/001-a/job.json"])
         hook.write_text("#!/bin/sh\nexit 1\n")
         self.assertFalse(self.call(self.runner.save_state))  # rejected twice
 
@@ -260,7 +277,7 @@ class StateTest(CiCase):
                 self.assertTrue(self.call(self.runner.restore_state))
                 self.assertTrue(self.call(self.runner.save_state))  # a second save fetches a parent first
                 self.assertFalse(marker.exists())
-                self.assertEqual(git(self.tmp, "--git-dir", str(self.origin), "show", "factory-state:001-a/job.json"),
+                self.assertEqual(git(self.tmp, "--git-dir", str(self.origin), "show", "factory-state:jobs/001-a/job.json"),
                                  json.dumps(route))
                 for key in keys:
                     git(self.p.root, "config", "--unset", key)
@@ -335,7 +352,7 @@ class TickCiTest(CiCase):
         res = self.tick(CLAUDE_CODE_OAUTH_TOKEN="tok")
         self.assertEqual(res.returncode, 0, res.stderr)
         files = git(self.tmp, "--git-dir", str(self.origin), "ls-tree", "-r", "--name-only", "factory-state").split()
-        self.assertIn("runner.log", files)
+        self.assertIn("jobs/runner.log", files)
         self.assertFalse((self.p.git_dir / "factory-runner.lock").exists())
 
     def test_state_is_restored_before_the_tick(self):
