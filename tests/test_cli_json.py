@@ -3,10 +3,12 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from budget_case import BudgetCase
+from factory_project import FactoryProject
 
 BIN = Path(__file__).resolve().parents[1] / "plugin" / "vendor" / "factory" / "factory" / "bin"
 
@@ -95,8 +97,15 @@ class JsonCliTest(BudgetCase):
 
 
 class UsageTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # job finds its repo from its install, so it runs from a built project, not the vendor folder.
+        self.project_bin = FactoryProject(tmp.name).factory / "bin"
+
     def run_script(self, script, *args):
-        return subprocess.run([sys.executable, str(BIN / script), *args], capture_output=True, text=True,
+        bin_dir = self.project_bin if script == "job" else BIN
+        return subprocess.run([sys.executable, str(bin_dir / script), *args], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=60)
 
     def test_queue_rejects_other_arguments(self):
