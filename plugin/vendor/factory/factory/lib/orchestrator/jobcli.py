@@ -23,9 +23,10 @@ class Out:
 
 
 class JobCli:
-    def __init__(self, repo):
+    def __init__(self, repo, factory):
         self.repo = Path(repo)
-        self.bin = self.repo / "factory" / "bin"
+        self.factory = Path(factory)
+        self.bin = self.factory / "bin"
 
     def _run(self, argv, stdin=None):
         # Without input, the child gets /dev/null: it must never wait on the terminal orchestrate runs in.
@@ -46,7 +47,7 @@ class JobCli:
         return self._run(["gh", *map(str, args)])
 
     def state(self, job_id):
-        return json.loads((self.repo / "factory" / "jobs" / job_id / "job.json").read_text())
+        return json.loads((self.factory / "jobs" / job_id / "job.json").read_text())
 
     def config(self):
-        return json.loads((self.repo / "factory" / "config.json").read_text())
+        return json.loads((self.factory / "config.json").read_text())

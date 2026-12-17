@@ -23,13 +23,15 @@ import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "factory" / "lib"))
+HOME = Path(__file__).resolve().parents[2]
+FACTORY = HOME / "factory"
+sys.path.insert(0, str(FACTORY / "lib"))
 sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the checkout dirty
 
+import layout  # noqa: E402
 import runtimes  # noqa: E402
 
-FACTORY = REPO / "factory"
+REPO = layout.repo_of(HOME)
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 CHECKS = FACTORY / "checks.sh"
 TAIL = 80

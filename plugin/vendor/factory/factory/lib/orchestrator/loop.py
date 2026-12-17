@@ -37,6 +37,7 @@ class Loop:
         self.concurrency = concurrency
         self.agent_env = dict(agent_env or {})  # credentials only agents get
         self.repo = cli.repo
+        self.factory = cli.factory
         self.batches = {}        # key (job id, or learning:<tag>) → batch
         self.started = {}        # issue → (stage, note) when it was begun: a job that stops isn't restarted
                                  # until the queue says something new about it
@@ -52,13 +53,13 @@ class Loop:
 
     def launch(self, key, i, spawn):
         batch = self.batches[key]
-        agent = agents.load(self.repo, spawn.role)
+        agent = agents.load(self.factory, spawn.role)
         runs = spawn.folder / "runs"
         runs.mkdir(parents=True, exist_ok=True)
         stem = f"{utc('%Y%m%dT%H%M%S')}{time.time_ns() % 1_000_000:06d}-{spawn.role}"
         (runs / f"{stem}.system.md").write_text(agent["body"])
         (runs / f"{stem}.prompt.md").write_text(spawn.prompt)
-        run = {"repo": self.repo, "job_id": spawn.job_id, "role": spawn.role, "access": agent["access"],
+        run = {"repo": self.repo, "factory": self.factory, "job_id": spawn.job_id, "role": spawn.role, "access": agent["access"],
                "model": spawn.model, "effort": spawn.effort, "system_path": runs / f"{stem}.system.md",
                "prompt_path": runs / f"{stem}.prompt.md", "settings_dir": runs, "stem": stem, "resume": spawn.resume,
                "session_id": None if spawn.resume else str(uuid.uuid4())}
@@ -111,7 +112,7 @@ class Loop:
             self.cli.job("sync", spawn.job_id)
 
     def limited_path(self):
-        return self.repo / "factory" / "jobs" / "limited.json"
+        return self.factory / "jobs" / "limited.json"
 
     def hit_limit(self, limit):
         until = limit.get("until") or datetime.now(timezone.utc) + LIMIT_WAIT
@@ -159,7 +160,7 @@ class Loop:
 
     def start(self, key, spawns):
         first = spawns[0]
-        read_only = all(agents.load(self.repo, s.role)["access"] == "read" for s in spawns)
+        read_only = all(agents.load(self.factory, s.role)["access"] == "read" for s in spawns)
         snap = readonly.snapshot(first.folder, first.cwd, first.cwd != self.repo) if read_only else None
         self.batches[key] = {"spawns": list(spawns), "runs": {}, "done": {}, "tries": {}, "snap": snap}
         for i, spawn in enumerate(spawns):

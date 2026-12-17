@@ -60,6 +60,7 @@ class Pipeline:
         self.caps = caps or {"stop_hook": True}
         self.nudged = set()      # (job_id, round): builders already sent back once for failing checks
         self.repo = cli.repo
+        self.factory = cli.factory
         self.cfg = cli.config()
         self.base = self.cfg["base_branch"]
         self.retried = set()     # (job_id, role): already asked once to fix a refused result
@@ -71,10 +72,10 @@ class Pipeline:
     # ---- helpers -------------------------------------------------------------
 
     def folder(self, job_id):
-        return self.repo / "factory" / "jobs" / job_id
+        return self.factory / "jobs" / job_id
 
     def head(self, job, worktree=True):
-        return prompts.header(self.repo, job, self.base, worktree)
+        return prompts.header(self.repo, self.factory, job, self.base, worktree)
 
     def run(self, *args, stdin=None):
         out = self.cli.job(*args, stdin=stdin)
@@ -435,7 +436,7 @@ class Pipeline:
             if not m:
                 continue
             tag, tag_dir = m.groups()
-            folder = self.repo / "factory" / "jobs" / "learning" / tag_dir
-            spawns.append(self.make(tag, "learner", prompts.learner(self.repo, tag_dir, tag), self.repo,
+            folder = self.factory / "jobs" / "learning" / tag_dir
+            spawns.append(self.make(tag, "learner", prompts.learner(self.factory, tag_dir, tag), self.repo,
                                     ("proposal.md",), folder=folder))
         return spawns

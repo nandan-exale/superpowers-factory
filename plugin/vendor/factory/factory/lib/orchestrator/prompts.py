@@ -1,14 +1,17 @@
 """Every prompt the orchestrator sends, worded as the factory skill worded it for the agents."""
 
+from pathlib import Path
+
 PORT_OFFSET = {"builder": 0, "reviewer-ux": 1, "reviewer-ui": 2}
 RESUMING = ("You are resuming a build another builder started: read build.md and `git log` to see how "
             "far it got (and, when plan.md exists, which plan tasks are ticked off), then carry on.")
 
 
-def header(repo, job, base, worktree=True):
+def header(repo, factory, job, base, worktree=True):
     where = (f"Worktree: {job['worktree']}." if worktree
              else "Worktree: none, it doesn't exist yet. Work in the main checkout.")
-    line = (f"Job: {job['id']}. Job folder: {repo}/factory/jobs/{job['id']}/. Main checkout: {repo}. "
+    line = (f"Job: {job['id']}. Job folder: {factory}/jobs/{job['id']}/. Main checkout: {repo}. "
+            f"Factory home: {Path(factory).parent}. "
             f"{where} Branch: {job['branch']}. Base: origin/{base}. Issue: #{job['issue']}.")
     if job.get("tasks"):
         line += f" Tasks: {job['tasks']} of {job['plan_tasks']}."
@@ -45,8 +48,8 @@ def approve(head, pr, n):
     return f"{head} PR: #{pr}. Final round: {n}."
 
 
-def learner(repo, tag_dir, tag):
-    return f"Job folder: {repo}/factory/jobs/learning/{tag_dir}/. {tag}"
+def learner(factory, tag_dir, tag):
+    return f"Job folder: {factory}/jobs/learning/{tag_dir}/. {tag}"
 
 
 def gate_failed(prev):
