@@ -59,8 +59,8 @@ class Loop:
         stem = f"{utc('%Y%m%dT%H%M%S')}{time.time_ns() % 1_000_000:06d}-{spawn.role}"
         (runs / f"{stem}.system.md").write_text(agent["body"])
         (runs / f"{stem}.prompt.md").write_text(spawn.prompt)
-        run = {"repo": self.repo, "factory": self.factory, "job_id": spawn.job_id, "role": spawn.role, "access": agent["access"],
-               "model": spawn.model, "effort": spawn.effort, "system_path": runs / f"{stem}.system.md",
+        run = {"repo": self.repo, "factory": self.factory, "job_id": spawn.job_id, "role": spawn.role,
+               "access": agent["access"], "model": spawn.model, "effort": spawn.effort, "system_path": runs / f"{stem}.system.md",
                "prompt_path": runs / f"{stem}.prompt.md", "settings_dir": runs, "stem": stem, "resume": spawn.resume,
                "session_id": None if spawn.resume else str(uuid.uuid4())}
         argv, env = self.rt.build(run)

@@ -81,7 +81,7 @@ def report_attention(env, jobs, now_dt):
         page = j["stage"] == "needs-human" and (env.job_dir(j["id"]) / "review.html").exists()
         rows.append({"id": j["id"], "issue": j["issue"], "pr": j.get("pr"), "stage": j["stage"],
                      "waiting_hours": round((now_dt - since).total_seconds() / 3600, 1), "reason": reason,
-                     "review_page": f"factory/jobs/{j['id']}/review.html" if page else None})
+                     "review_page": f"jobs/{j['id']}/review.html" if page else None})
     return sorted(rows, key=lambda r: -r["waiting_hours"])
 
 

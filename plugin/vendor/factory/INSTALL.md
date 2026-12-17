@@ -45,6 +45,10 @@ factory/bin/job
 factory/bin/gate
 factory/bin/route
 factory/bin/orchestrate
+factory/bin/stop-hook
+factory/bin/doctor
+factory/bin/runner
+factory/runner-settings.json
 factory/lib/runtimes/__init__.py
 factory/lib/runtimes/claude.py
 factory/lib/runtimes/codex.py
@@ -72,7 +76,7 @@ FACTORY_HOME=$(factory-home --create)
 for f in <the paths above>; do
   mkdir -p "$(dirname "$FACTORY_HOME/$f")" && cp "$SRC/$f" "$FACTORY_HOME/$f"
 done
-cd "$FACTORY_HOME" && chmod +x factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route factory/bin/orchestrate
+cd "$FACTORY_HOME" && chmod +x factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route factory/bin/orchestrate factory/bin/stop-hook factory/bin/doctor factory/bin/runner
 ```
 
 The `/factory` skill ships with the plugin, so it isn't copied.

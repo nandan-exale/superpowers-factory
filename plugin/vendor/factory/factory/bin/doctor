@@ -340,7 +340,7 @@ def check_agents_md():
         return []
     problems = []
     for candidate in agents_md_candidates(path.read_text(encoding="utf-8-sig")):
-        if (REPO / candidate).exists():
+        if (REPO / candidate).exists() or (IS_HOME and candidate.startswith("factory/") and (HOME / candidate).exists()):
             continue
         res = subprocess.run(["git", "check-ignore", "-q", "--", candidate], cwd=REPO,
                              capture_output=True, text=True)
