@@ -925,10 +925,10 @@ def cmd_learnings(args):
         die("usage: job learnings [accept|reject <n>...]")
     try:
         if not args:
-            lines = session_learnings.listing(REPO)
+            lines = session_learnings.listing(session_learnings.Where(REPO, FACTORY))
             print("\n".join(lines) if lines else "LEARNINGS: none pending")
             return
-        bullets = getattr(session_learnings, action)(REPO, [int(n) for n in numbers])
+        bullets = getattr(session_learnings, action)(session_learnings.Where(REPO, FACTORY), [int(n) for n in numbers])
     except session_learnings.LearningsError as e:
         die(str(e))
     for bullet in bullets:

@@ -1,7 +1,7 @@
 """Rule-shaped user corrections from a session transcript, kept as pending AGENTS.md bullets.
 
 The plugin's Stop hook proposes bullets with `propose`; `job learnings` lists, accepts and rejects them.
-Nothing here calls a model or the network. State lives in the gitignored factory/jobs/session-learnings/.
+Nothing here calls a model or the network. State lives in the install's factory/jobs/session-learnings/.
 """
 
 import fcntl
@@ -36,6 +36,8 @@ PENDING_HEADER = ("# Pending learnings\n\n"
                   "They reach the agent file only when you accept them.\n\n")
 
 Entry = namedtuple("Entry", "bullet session date")
+# repo: where AGENTS.md is; factory: the install's factory/ folder, which holds jobs/session-learnings.
+Where = namedtuple("Where", "repo factory")
 
 
 class LearningsError(Exception):
@@ -126,20 +128,20 @@ def agent_file(top):
     return top / AGENT_FILES[0]
 
 
-def state_dir(top):
-    """The folder holding the state files. A repo can commit symlinks under the gitignored factory/jobs with
-    `git add -f`, so a symlink on the way to it or inside it is refused: writes would land outside the repo."""
-    top = Path(top)
-    folder = top / "factory" / "jobs" / "session-learnings"
-    for path in (top / "factory", top / "factory" / "jobs", folder, *folder.rglob("*")):
+def state_dir(where):
+    """The folder holding the state files. A symlink on the way to it or inside it is refused: writes would
+    land somewhere else."""
+    factory = Path(where.factory)
+    folder = factory / "jobs" / "session-learnings"
+    for path in (factory, factory / "jobs", folder, *folder.rglob("*")):
         if path.is_symlink():
             raise LearningsError(f"{path} is a symlink; refusing to read or write session learnings through it")
     return folder
 
 
 @contextmanager
-def locked(top):
-    folder = state_dir(top)
+def locked(where):
+    folder = state_dir(where)
     folder.mkdir(parents=True, exist_ok=True)
     fd = os.open(folder / ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
@@ -165,9 +167,9 @@ def read_lines(path):
     return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
 
-def read_pending(top):
+def read_pending(where):
     entries = []
-    for line in read_lines(state_dir(top) / "pending.md"):
+    for line in read_lines(state_dir(where) / "pending.md"):
         m = ENTRY.match(line)
         if m:
             entries.append(Entry(m["bullet"], m["session"], m["date"]))
@@ -178,24 +180,24 @@ def render(entry):
     return f"{entry.bullet} (session {entry.session}, {entry.date})"
 
 
-def write_pending(top, entries):
+def write_pending(where, entries):
     text = PENDING_HEADER + "".join(f"- {render(e)}\n" for e in entries)
-    write_atomic(state_dir(top) / "pending.md", text)
+    write_atomic(state_dir(where) / "pending.md", text)
 
 
-def session_keys(top, session_id):
-    path = state_dir(top) / "sessions" / f"{session_id}.json"
+def session_keys(where, session_id):
+    path = state_dir(where) / "sessions" / f"{session_id}.json"
     return json.loads(path.read_text(encoding="utf-8"))["keys"] if path.exists() else []
 
 
-def fresh(top, session_id, bullets):
+def fresh(where, session_id, bullets):
     """The bullets to propose now: not seen in this session, pending, rejected or in the agent file,
     and only as many as the session's cap still allows."""
-    proposed = session_keys(top, session_id)
+    proposed = session_keys(where, session_id)
     seen = set(proposed)
-    seen.update(key(e.bullet) for e in read_pending(top))
-    seen.update(key(line) for line in read_lines(state_dir(top) / "rejected.md"))
-    seen.update(key(line) for line in read_lines(agent_file(top)))
+    seen.update(key(e.bullet) for e in read_pending(where))
+    seen.update(key(line) for line in read_lines(state_dir(where) / "rejected.md"))
+    seen.update(key(line) for line in read_lines(agent_file(where.repo)))
     chosen = []
     for bullet in bullets:
         if bullet and key(bullet) not in seen and len(proposed) + len(chosen) < SESSION_CAP:
@@ -204,22 +206,22 @@ def fresh(top, session_id, bullets):
     return chosen
 
 
-def propose(top, session_id, bullets):
+def propose(where, session_id, bullets):
     """Append the new bullets to pending.md; returns them. Writes nothing when there are none."""
-    if not fresh(top, session_id, bullets):
+    if not fresh(where, session_id, bullets):
         return []
-    with locked(top):
-        chosen = fresh(top, session_id, bullets)
+    with locked(where):
+        chosen = fresh(where, session_id, bullets)
         if chosen:
             date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            write_pending(top, read_pending(top) + [Entry(b, session_id, date) for b in chosen])
-            keys = session_keys(top, session_id) + [key(b) for b in chosen]
-            write_atomic(state_dir(top) / "sessions" / f"{session_id}.json", json.dumps({"keys": keys}) + "\n")
+            write_pending(where, read_pending(where) + [Entry(b, session_id, date) for b in chosen])
+            keys = session_keys(where, session_id) + [key(b) for b in chosen]
+            write_atomic(state_dir(where) / "sessions" / f"{session_id}.json", json.dumps({"keys": keys}) + "\n")
         return chosen
 
 
-def listing(top):
-    return [f"{n}. {render(e)}" for n, e in enumerate(read_pending(top), 1)]
+def listing(where):
+    return [f"{n}. {render(e)}" for n, e in enumerate(read_pending(where), 1)]
 
 
 def pick(entries, numbers):
@@ -249,12 +251,12 @@ def add_bullets(text, bullets):
     return "\n".join(existing[:pos] + lines + existing[pos:]) + "\n"
 
 
-def accept(top, numbers):
+def accept(where, numbers):
     """Append the named pending bullets to the agent file and drop them from pending; returns the bullets."""
-    with locked(top):
-        entries = read_pending(top)
+    with locked(where):
+        entries = read_pending(where)
         chosen = pick(entries, numbers)
-        path = agent_file(top)
+        path = agent_file(where.repo)
         if path.exists() and not path.is_file():
             raise LearningsError(f"{path.name} is not a regular file")
         text = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -266,17 +268,17 @@ def accept(top, numbers):
                 new.append(entry.bullet)
         if new:
             path.write_text(add_bullets(text, new), encoding="utf-8")
-        write_pending(top, [e for e in entries if e not in chosen])
+        write_pending(where, [e for e in entries if e not in chosen])
         return [e.bullet for e in chosen]
 
 
-def reject(top, numbers):
+def reject(where, numbers):
     """Move the named pending bullets to rejected.md; returns the bullets. The agent file is never opened."""
-    with locked(top):
-        entries = read_pending(top)
+    with locked(where):
+        entries = read_pending(where)
         chosen = pick(entries, numbers)
-        path = state_dir(top) / "rejected.md"
+        path = state_dir(where) / "rejected.md"
         write_atomic(path, "".join(f"{line}\n" for line in read_lines(path))
                      + "".join(f"- {e.bullet}\n" for e in chosen))
-        write_pending(top, [e for e in entries if e not in chosen])
+        write_pending(where, [e for e in entries if e not in chosen])
         return [e.bullet for e in chosen]
