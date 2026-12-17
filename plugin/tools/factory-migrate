@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Move an in-repo factory install (factory/, .claude/skills/factory/) into the project's factory home.
 
-Usage (from the project): factory-migrate
+Usage (from the project): factory-migrate [--keep-home | --keep-repo]
 
 Copies the plugin's current factory into the home, then this project's adapted config.json, checks.sh,
 runner-settings.json, manifest.json and jobs/. Points every job's worktree at the home (through the home's
@@ -10,6 +10,12 @@ bin/job), removes the in-repo copy with `git rm`, the Stop hook from .claude/set
 and are listed. Refuses while a job worktree exists, while a tracked factory file it
 wouldn't carry over has uncommitted edits, and when the home already holds a factory/ (both copies
 are then left untouched, with the jobs each holds listed). Never commits.
+
+When both copies exist, the user picks one, and no job is deleted:
+--keep-home  keeps the home as it is: moves the repo's jobs to <home>/jobs-archive/from-repo/ and removes
+             the in-repo copy as above. Refuses while any tracked factory file has uncommitted edits.
+--keep-repo  moves the home's factory/ (jobs included) aside to <home>/factory-set-aside/, then moves the
+             in-repo copy in as above. Refuses while <home>/worktrees/ has anything in it.
 """
 
 import shutil
@@ -23,6 +29,8 @@ import factory_home  # noqa: E402
 from factory_files import FILES, vendor_dir  # noqa: E402
 
 CARRIED = ("factory/config.json", "factory/checks.sh", "factory/runner-settings.json", "factory/manifest.json")
+ARCHIVE = Path("jobs-archive") / "from-repo"
+SET_ASIDE = "factory-set-aside"
 IGNORED = ("/factory/jobs/", "/.worktrees/", "factory/jobs/", ".worktrees/")
 
 
@@ -38,11 +46,11 @@ def git(top, *args):
     return res.stdout
 
 
-def uncommitted_edits(top):
+def uncommitted_edits(top, carried=CARRIED):
     """Tracked factory files changed since the last commit that the move wouldn't carry over: the home gets
     the plugin's copy of them, so their edits would be lost."""
     out = git(top, "status", "--porcelain", "--untracked-files=no", "--", "factory", ".claude/skills/factory")
-    return sorted(line[3:] for line in out.splitlines() if line[3:] not in CARRIED)
+    return sorted(line[3:] for line in out.splitlines() if line[3:] not in carried)
 
 
 def job_ids(factory):
@@ -54,8 +62,8 @@ def refuse_two_copies(top, target):
     ours, theirs = job_ids(top / "factory"), job_ids(target / "factory")
     die(f"{top} already has a factory home at {target}, and an old copy in {top / 'factory'}. Neither was "
         f"changed. Jobs in the repo: {', '.join(ours) or 'none'}; jobs in the home: {', '.join(theirs) or 'none'}. "
-        f"Keep one: move any job you need into it, then delete the other copy's factory/ folder "
-        f"(in the repo: git rm -r factory .claude/skills/factory) and run this again if the repo copy is kept.")
+        f"Keep one: run this again with --keep-home or --keep-repo. Neither deletes a job: the other copy's "
+        f"jobs go to {target / ARCHIVE} or {target / SET_ASIDE}.")
 
 
 def fill_home(top, home):
@@ -104,8 +112,74 @@ def unhook(top):
             git(top, "add", ".gitignore")
 
 
+def busy(folder, base):
+    """What's in a job worktrees folder, relative to `base`."""
+    return sorted(str(p.relative_to(base)) for p in folder.iterdir()) if folder.is_dir() else []
+
+
+def keep_home(top, target):
+    if not (target / "factory" / "bin" / "job").is_file():
+        die(f"{target} has jobs but no factory to keep; use --keep-repo to move the repo copy in")
+    edited = uncommitted_edits(top, carried=())
+    if edited:
+        die("commit or undo these uncommitted changes first (removing the repo copy would drop them): "
+            + ", ".join(edited))
+    archive = target / ARCHIVE
+    ids = job_ids(top / "factory")
+    taken = [i for i in ids if (archive / i).exists()]
+    if taken:
+        die(f"{archive} already holds jobs with these ids; move them first: " + ", ".join(taken))
+    for job_id in ids:
+        archive.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(top / "factory" / "jobs" / job_id), str(archive / job_id))
+    finish(top, f"kept: {target}")
+    if ids:
+        print(f"the repo's jobs are archived in {archive}: " + ", ".join(ids))
+
+
+def keep_repo(top, target):
+    live = busy(target / "worktrees", target)
+    if live:
+        die("finish or remove these job worktrees in the home first: " + ", ".join(live))
+    aside = target / SET_ASIDE
+    if aside.exists():
+        die(f"{aside} already exists, from an earlier choice; move or delete it first")
+    (target / "factory").rename(aside)
+    try:
+        move(top, aside)
+    except BaseException:
+        if not (target / "factory").exists():
+            aside.rename(target / "factory")
+        raise
+    print(f"the home's earlier factory (with its jobs) is set aside in {aside}")
+
+
+def move(top, aside=None):
+    home = factory_home.create(top)
+    try:
+        fill_home(top, home)
+    except BaseException as exc:
+        # The repo copy is untouched; drop the half-made home copy so a rerun isn't refused.
+        shutil.rmtree(home / "factory", ignore_errors=True)
+        if aside is not None:
+            aside.rename(home / "factory")
+        if isinstance(exc, subprocess.CalledProcessError):
+            die("the home's bin/job couldn't move the jobs (above); nothing was changed in the repo")
+        raise
+    finish(top, f"moved: {home}")
+
+
+def finish(top, last):
+    left = clear_repo_copy(top)
+    unhook(top)
+    if left:
+        print("left in the repo (not factory files; move or delete them): " + ", ".join(left))
+    print("staged, not committed: review with `git status` and commit when ready")
+    print(last)
+
+
 def main(argv):
-    if argv:
+    if len(argv) > 1 or argv not in ([], ["--keep-home"], ["--keep-repo"]):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     try:
@@ -114,31 +188,24 @@ def main(argv):
         die(str(exc))
     if not (top / "factory" / "bin" / "job").is_file():
         die("no factory/ in this repo; nothing to move")
-    worktrees = top / ".worktrees"
-    live = sorted(str(p.relative_to(top)) for p in worktrees.iterdir()) if worktrees.is_dir() else []
+    live = busy(top / ".worktrees", top)
     if live:
         die("finish or remove these job worktrees first: " + ", ".join(live))
     edited = uncommitted_edits(top)
     if edited:
         die("commit or undo these uncommitted changes first (the move would drop them): " + ", ".join(edited))
     target = factory_home.path_for(top)
-    if (target / "factory").exists():
+    two = (target / "factory").exists()
+    if argv and not two:
+        die(f"no factory home at {target} to choose between; run without {argv[0]}")
+    if argv == ["--keep-home"]:
+        keep_home(top, target)
+    elif argv == ["--keep-repo"]:
+        keep_repo(top, target)
+    elif two:
         refuse_two_copies(top, target)
-    home = factory_home.create(top)
-    try:
-        fill_home(top, home)
-    except BaseException as exc:
-        # The repo copy is untouched; drop the half-made home copy so a rerun isn't refused.
-        shutil.rmtree(home / "factory", ignore_errors=True)
-        if isinstance(exc, subprocess.CalledProcessError):
-            die("the home's bin/job couldn't move the jobs (above); nothing was changed in the repo")
-        raise
-    left = clear_repo_copy(top)
-    unhook(top)
-    if left:
-        print("left in the repo (not factory files; move or delete them): " + ", ".join(left))
-    print("staged, not committed: review with `git status` and commit when ready")
-    print(f"moved: {home}")
+    else:
+        move(top)
     return 0
 
 

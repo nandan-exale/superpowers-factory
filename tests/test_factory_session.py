@@ -117,6 +117,8 @@ class SessionHookTest(unittest.TestCase):
         text = self.hook()
         self.assertIn("also an old copy of the factory inside the repo", text)
         self.assertIn("/factory-update", text)
+        self.assertIn("choose which copy to keep", text)
+        self.assertNotIn("finish the move", text)
 
     def test_home_from_a_linked_worktree(self):
         git(self.root, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",

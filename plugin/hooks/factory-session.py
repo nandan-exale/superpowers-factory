@@ -30,7 +30,8 @@ MOVE = ("superpowers-factory: this project has the software factory inside the r
         "which moves it (it shows every change and never commits).")
 BOTH = ("superpowers-factory: this project has a factory home and also an old copy of the factory inside the "
         "repo (factory/). The factory uses its home and ignores the in-repo copy. Once in this session, tell the "
-        "user and offer to run /factory-update to finish the move (it shows every change and never commits).")
+        "user and offer to run /factory-update: it shows the jobs each copy holds and lets them choose which copy "
+        "to keep (it never deletes a job and never commits).")
 HANDOFF = (
     "superpowers-factory: this project has the software factory. When superpowers:writing-plans "
     "offers its execution choice, add a third option: \"3. Factory — file this plan as a "

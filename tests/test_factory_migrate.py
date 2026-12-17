@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ sys.path.insert(0, str(PLUGIN / "tools"))
 import factory_home  # noqa: E402
 
 
-class MigrateTest(unittest.TestCase):
+class MigrateBase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -26,8 +27,8 @@ class MigrateTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def migrate(self):
-        return subprocess.run([sys.executable, str(PLUGIN / "tools" / "factory-migrate")], cwd=self.p.root,
+    def migrate(self, *args):
+        return subprocess.run([sys.executable, str(PLUGIN / "tools" / "factory-migrate"), *args], cwd=self.p.root,
                               capture_output=True, text=True, env=self.env)
 
     def add_job(self, factory, job_id):
@@ -39,6 +40,8 @@ class MigrateTest(unittest.TestCase):
     def target(self):
         return self.homes / factory_home.key(self.p.root)
 
+
+class MigrateTest(MigrateBase):
     def test_moves_adapted_files_and_jobs_and_stages_the_removal(self):
         self.p.set_checks_script("#!/usr/bin/env bash\necho mine\n")
         self.add_job(self.p.root / "factory", "001-a")
@@ -86,7 +89,7 @@ class MigrateTest(unittest.TestCase):
         self.assertIn("already has a factory home", res.stderr)
 
     def test_legacy_copy_and_a_partial_home_are_both_left_untouched(self):
-        # What the session hook's "finish the move" notice sees: a home with its own job, and the old copy
+        # What the session hook's two-copies notice sees: a home with its own job, and the old copy
         # in the repo with another. Neither side may be overwritten or deleted.
         self.add_job(self.p.root / "factory", "001-old")
         home = factory_home.create(self.p.root)
@@ -119,6 +122,109 @@ class MigrateTest(unittest.TestCase):
         self.assertTrue((self.p.root / "factory/scratch.log").is_file())
         self.assertIn("factory/scratch.log", res.stdout)
         self.assertFalse((self.p.root / "factory/bin").exists())
+
+
+    def test_edits_saved_before_the_move_come_back_through_update_plan(self):
+        # What /factory-update does: list the edits with --edited, move, put the saved copies in the home,
+        # then run the usual update there.
+        gate = "factory/bin/gate"
+        (self.p.root / gate).write_text("# my gate\n")
+        self.p.commit_all("edit gate")
+        plan = [sys.executable, str(PLUGIN / "tools" / "factory-update-plan")]
+        res = subprocess.run([*plan, str(self.p.root), "--edited"], capture_output=True, text=True, env=self.env)
+        self.assertIn(f"edited\t{gate}\n", res.stdout, res.stderr)
+        res = self.migrate()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        home = self.target()
+        (home / gate).write_text("# my gate\n")
+        res = subprocess.run([*plan, str(home)], capture_output=True, text=True, env=self.env)
+        self.assertIn(f"unchanged\t{gate}", res.stdout, "upstream didn't change it: the project's copy stays")
+        manifest = json.loads((home / "factory/manifest.json").read_text())
+        manifest["files"][gate] = "0" * 64  # installed from an older upstream copy
+        (home / "factory/manifest.json").write_text(json.dumps(manifest))
+        res = subprocess.run([*plan, str(home)], capture_output=True, text=True, env=self.env)
+        self.assertIn(f"merge\t{gate}", res.stdout, "both changed: offered as a merge")
+
+
+class TwoCopiesTest(MigrateBase):
+    """A home and an old in-repo copy: --keep-home or --keep-repo picks one; no job is deleted."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_job(self.p.root / "factory", "001-old")
+        self.assertEqual(self.migrate().returncode, 0)
+        git(self.p.root, "reset", "-q", "--hard")  # the in-repo copy is back; its job went with the move
+        self.add_job(self.p.root / "factory", "003-repo")
+        self.home = self.target()
+        self.add_job(self.home / "factory", "002-home")
+
+
+    def test_keep_home_archives_the_repo_jobs_and_removes_the_repo_copy(self):
+        res = self.migrate("--keep-home")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue((self.home / "factory/jobs/002-home/job.json").is_file())
+        self.assertTrue((self.home / "jobs-archive/from-repo/003-repo/job.json").is_file())
+        self.assertFalse((self.p.root / "factory").exists())
+        self.assertIn("factory/bin/job", git(self.p.root, "diff", "--cached", "--name-only").split())
+        self.assertNotIn(".worktrees", (self.p.root / ".gitignore").read_text())
+        self.assertIn(str(self.home / "jobs-archive/from-repo"), res.stdout)
+
+    def test_keep_home_refuses_when_an_archived_job_has_the_same_id(self):
+        (self.home / "jobs-archive/from-repo/003-repo").mkdir(parents=True)
+        res = self.migrate("--keep-home")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("003-repo", res.stderr)
+        self.assertTrue((self.p.root / "factory/jobs/003-repo/job.json").is_file())
+        self.assertTrue((self.p.root / "factory/bin/job").is_file())
+
+    def test_keep_home_refuses_uncommitted_edits_to_any_repo_factory_file(self):
+        (self.p.root / "factory/checks.sh").write_text("echo not committed\n")
+        res = self.migrate("--keep-home")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("factory/checks.sh", res.stderr)
+        self.assertTrue((self.p.root / "factory/bin/job").is_file())
+
+    def test_keep_home_refuses_a_home_without_a_factory(self):
+        shutil.rmtree(self.home / "factory/bin")
+        res = self.migrate("--keep-home")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("--keep-repo", res.stderr)
+        self.assertTrue((self.p.root / "factory/bin/job").is_file())
+
+    def test_keep_repo_sets_the_home_copy_aside_and_moves_the_repo_copy_in(self):
+        self.p.set_checks_script("#!/usr/bin/env bash\necho repo\n")
+        self.p.commit_all("repo checks")
+        res = self.migrate("--keep-repo")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue((self.home / "factory-set-aside/jobs/002-home/job.json").is_file())
+        self.assertTrue((self.home / "factory/jobs/003-repo/job.json").is_file())
+        self.assertFalse((self.home / "factory/jobs/002-home").exists())
+        self.assertIn("echo repo", (self.home / "factory/checks.sh").read_text())
+        self.assertFalse((self.p.root / "factory").exists())
+        self.assertIn(str(self.home / "factory-set-aside"), res.stdout)
+
+    def test_keep_repo_refuses_while_a_home_worktree_exists(self):
+        (self.home / "worktrees/002-home").mkdir(parents=True)
+        res = self.migrate("--keep-repo")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("002-home", res.stderr)
+        self.assertTrue((self.home / "factory/jobs/002-home/job.json").is_file())
+        self.assertFalse((self.home / "factory-set-aside").exists())
+
+    def test_keep_repo_refuses_when_a_set_aside_copy_exists(self):
+        (self.home / "factory-set-aside").mkdir()
+        res = self.migrate("--keep-repo")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("factory-set-aside", res.stderr)
+        self.assertTrue((self.home / "factory/jobs/002-home/job.json").is_file())
+
+    def test_a_flag_without_two_copies_is_refused(self):
+        shutil.rmtree(self.home / "factory")
+        for flag in ("--keep-home", "--keep-repo"):
+            res = self.migrate(flag)
+            self.assertNotEqual(res.returncode, 0, flag)
+            self.assertIn("no factory home", res.stderr)
+        self.assertTrue((self.p.root / "factory/bin/job").is_file())
 
 
 if __name__ == "__main__":
