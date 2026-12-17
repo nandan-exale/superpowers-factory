@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 
 import layout  # noqa: E402
 import runtimes  # noqa: E402
+import state_hash  # noqa: E402
 
 REPO = layout.repo_of(HOME)
 IS_HOME = layout.is_home(HOME)
@@ -536,6 +537,19 @@ def check_ci_drift():
     return [warn(f"factory-checks.yml doesn't run: {c}") for c in commands if c not in text]
 
 
+def check_runner_pin():
+    """The Actions workflow refuses factory-state code other than the code it pins; warn before CI does."""
+    workflow = REPO / ".github" / "workflows" / "factory-runner.yml"
+    if not workflow.is_file():
+        return []
+    pinned = state_hash.pinned_hash(workflow.read_text(encoding="utf-8", errors="replace"))
+    if pinned is None or pinned == state_hash.code_hash(state_hash.code_tree(FACTORY)):
+        return []
+    return [warn(f"factory-runner.yml pins other factory code than this home's, so CI will refuse to run once "
+                 f"it is published; run {layout.command(HOME, 'bin/runner workflow')} --cli-version X.Y.Z "
+                 "and merge the new workflow through a pull request")]
+
+
 def check_orphan_homes():
     if not IS_HOME:
         return []
@@ -565,6 +579,7 @@ CHECKS = [
     ("paused", check_paused),
     ("legacy-copy", check_legacy_copy),
     ("ci-drift", check_ci_drift),
+    ("runner-pin", check_runner_pin),
     ("orphan-homes", check_orphan_homes),
     ("runner", check_runner),
     ("checks", check_checks),

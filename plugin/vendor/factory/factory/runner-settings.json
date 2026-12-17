@@ -51,11 +51,13 @@
       "Bash(git push * -f*)",
       "Bash(git push *+*)",
       "Bash(git push --force-with-lease*)",
+      "Bash(git push *factory-state*)",
       "Bash(gh issue edit *--add-label*)",
       "Bash(gh repo delete*)",
       "Bash(gh repo edit*)",
       "Bash(gh api -X DELETE*)",
-      "Bash(gh api --method DELETE*)"
+      "Bash(gh api --method DELETE*)",
+      "Bash(gh api *factory-state*)"
     ]
   },
   "sandbox": {

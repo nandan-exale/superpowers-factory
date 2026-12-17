@@ -47,6 +47,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 
 import layout  # noqa: E402
 import runtimes  # noqa: E402
+import state_hash  # noqa: E402
 from runtimes import CREDENTIAL_VARS  # noqa: E402
 
 REPO = layout.repo_of(HOME)
@@ -131,7 +132,11 @@ def main(argv):
             url = origin_url()
             if not url:
                 die(f"no origin remote; {STATE_BRANCH} can't be published")
-            return 0 if publish_state(url) else 1
+            code = publish_state(url)
+            if code is None:
+                return 1
+            warn_if_unpinned(code)
+            return 0
         if argv in (["install"], ["install", "--dry-run"]):
             return cmd_install(dry_run=len(argv) == 2)
         if argv == ["uninstall"]:
@@ -358,7 +363,7 @@ def chores():
 
 
 STATE_BRANCH = "factory-state"
-STATE_MAX_BYTES = 1_000_000
+STATE_MAX_BYTES = state_hash.MAX_BYTES
 STATE_IDENTITY = "factory-runner <factory-runner@users.noreply.github.com>"
 # factory-state is fetched, built and pushed in a fresh bare repository outside the checkout, with no
 # system or global config and only these settings. A session can write the checkout's .git (config,
@@ -491,13 +496,6 @@ def read_state_file(rel):
 JOBS_PREFIX = "jobs/"
 
 
-def code_files():
-    """HOME's factory/ paths to publish: everything but jobs/, __pycache__ and lock files."""
-    return [p.relative_to(FACTORY).as_posix() for p in sorted(FACTORY.rglob("*"))
-            if p.is_file() and not p.is_symlink() and not p.name.endswith(".lock")
-            and "__pycache__" not in p.parts and p.relative_to(FACTORY).parts[0] != "jobs"]
-
-
 def branch_files(g, ref):
     """{path: bytes} of a fetched factory-state commit."""
     names = g("ls-tree", "-r", "-z", "--name-only", ref).stdout.decode("utf-8", "surrogateescape").split("\0")
@@ -572,12 +570,8 @@ def save_state(url):
 
 def publish_state(url):
     """Install, update and `runner workflow`: this HOME's code and config, and the branch's jobs/ (moved
-    under jobs/ when the branch has the old layout)."""
-    code = {}
-    for rel in code_files():
-        data = (FACTORY / rel).read_bytes()
-        if len(data) <= STATE_MAX_BYTES:
-            code[rel] = data
+    under jobs/ when the branch has the old layout). The {path: bytes} published, or None when it failed."""
+    code = state_hash.code_tree(FACTORY)
 
     def build(parent):
         if is_legacy(parent):
@@ -585,7 +579,24 @@ def publish_state(url):
         else:
             jobs = {k: v for k, v in parent.items() if k.startswith(JOBS_PREFIX)}
         return {**jobs, **code}
-    return push_state(url, build)
+    return code if push_state(url, build) else None
+
+
+WORKFLOW_FILE = Path(".github") / "workflows" / "factory-runner.yml"
+
+
+def warn_if_unpinned(code):
+    """After a bare publish-state: CI refuses code its workflow doesn't pin, so say when they differ."""
+    path = REPO / WORKFLOW_FILE
+    if not path.is_file():
+        return
+    pinned = state_hash.pinned_hash(path.read_text(encoding="utf-8", errors="replace"))
+    if pinned == state_hash.code_hash(code):
+        return
+    problem = ("pins no code hash, so CI runs whatever factory-state holds" if pinned is None
+               else "pins other code than was just published, so CI will refuse to run")
+    print(f"runner: warning: {WORKFLOW_FILE} {problem}; run {layout.command(HOME, 'bin/runner workflow')} "
+          "--cli-version X.Y.Z and merge the new workflow through a pull request", file=sys.stderr)
 
 
 def cmd_tick(ci=False):
@@ -897,11 +908,16 @@ jobs:
           git config user.name "$login"
           git config user.email "$id+$login@users.noreply.github.com"
       - name: Factory home from factory-state
+        env:
+          FACTORY_CODE_SHA256: {code_sha256}
         run: |
-          home="$RUNNER_TEMP/factory-home"
-          mkdir -p "$home/factory"
+          stage="$(mktemp -d "$RUNNER_TEMP/factory-state.XXXXXX")"
           git fetch -q origin factory-state
-          git archive FETCH_HEAD | tar -x -C "$home/factory"
+          # Nothing from factory-state runs before this check: its code must be what `runner workflow` published.
+          python3 -I -c '{verify_script}' FETCH_HEAD "$stage/factory"
+          home="$RUNNER_TEMP/factory-home"
+          mkdir -p "$home"
+          mv "$stage/factory" "$home/factory"
           chmod +x "$home/factory/bin/"*
           python3 -c 'import json, os, sys; json.dump({{"repo": os.environ["GITHUB_WORKSPACE"]}}, open(sys.argv[1], "w"))' "$home/repo.json"
       - name: Factory tick
@@ -941,11 +957,16 @@ def cmd_workflow(version):
     text = WORKFLOW.format(cron=cron(runner["interval_minutes"]), timeout=runner["max_minutes"] + 10,
                            sandbox_step=SANDBOX_STEP if name == "claude" else "",
                            npm_package=rt.NPM_PACKAGE, cli_version=version,
-                           credential_line=credential_line)
+                           credential_line=credential_line, code_sha256="{code_sha256}",
+                           verify_script="{verify_script}")
     url = origin_url()
-    if not url or not publish_state(url):
+    code = publish_state(url) if url else None
+    if code is None:
         die(f"couldn't publish this install to {STATE_BRANCH}; the workflow would find no factory")
-    sys.stdout.write(text)
+    verify = "\n".join(" " * 10 + line if line else "" for line in state_hash.VERIFY_SCRIPT.strip("\n").splitlines())
+    verify = verify[10:]  # the first line follows `-c '`
+    sys.stdout.write(text.replace("{code_sha256}", state_hash.code_hash(code), 1)
+                     .replace("{verify_script}", verify, 1))
     return 0
 
 
