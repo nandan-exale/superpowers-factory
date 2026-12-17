@@ -1,6 +1,6 @@
 ---
 name: factory-uninstall
-description: Use when the user wants to remove the software factory from a project. Removes the factory's files, Stop hook, runner and AGENTS.md section; keeps job history and GitHub labels; never commits.
+description: Use when the user wants to remove the software factory from a project. Removes the factory's home, runner, AGENTS.md section and CI workflow; keeps job history and GitHub labels; never commits.
 ---
 
 # Uninstall the software factory
@@ -24,6 +24,73 @@ GitHub Copilot CLI, or `/plugin install superpowers-factory@superpowers-factory`
 in Claude Code. Don't download it yourself.
 
 ## Steps
+
+1. **Installed?** Run `HOME_DIR="$("$BIN/factory-home")"`. If it fails and
+   `factory/bin/job` exists in the repo, it's an old in-repo install: follow
+   "Old in-repo install" below instead. If it fails otherwise, say the
+   factory isn't installed here and stop. If it succeeds and
+   `factory/bin/job` also exists in the repo, say there are two copies and
+   offer `/factory-update` (which lets them pick one) before uninstalling;
+   stop.
+2. **No jobs in flight.** Run `git worktree list`. If any worktree path is
+   under `$HOME_DIR/worktrees/`, list them, say each job must be finished or
+   rejected (`"$HOME_DIR/factory/bin/job" summary` shows them) before
+   uninstalling, and stop.
+3. **Runner.** If `"$HOME_DIR/factory/bin/runner" status` reports the
+   scheduler installed, run `"$HOME_DIR/factory/bin/runner" uninstall`.
+4. **Worktrees.** Run `git worktree prune`. If `git worktree list` still
+   shows a worktree under `$HOME_DIR/worktrees/`, show the list and, only
+   after a yes, run `git worktree remove --force <path>` for each.
+5. **History.** Show what goes: `$HOME_DIR/factory`, `$HOME_DIR/worktrees`
+   and `$HOME_DIR/repo.json`; the jobs are kept. If
+   `"$HOME_DIR/factory/checks.sh"` differs from
+   `"$VENDOR/factory/checks.sh"`, it holds the project's own checks: copy it
+   to `"$HOME_DIR/jobs-archive/checks.sh"` first and say so. Then:
+
+   ```bash
+   mkdir -p "$HOME_DIR/jobs-archive" && mv "$HOME_DIR/factory/jobs"/* "$HOME_DIR/jobs-archive"/ 2>/dev/null || true
+   ```
+
+   If `"$HOME_DIR/factory/jobs"` still holds anything (a job id already in
+   the archive), stop and show it. Otherwise delete `"$HOME_DIR/factory"`,
+   `"$HOME_DIR/worktrees"` and `"$HOME_DIR/repo.json"`, and nothing else in
+   `$HOME_DIR`.
+6. **AGENTS.md.** Remove the `## Software factory` section: from that
+   heading up to (not including) the next `## ` heading or the end of the
+   file. Leave `CLAUDE.md` unchanged.
+7. **CI.** If `.github/workflows/factory-checks.yml` exists and its only job
+   runs the commands of the home's `checks.sh` after setup steps, delete it.
+   If it does more, show it and ask. Do the same for
+   `.github/workflows/factory-runner.yml` (the Actions runner): delete it if
+   it is the file `runner workflow` wrote, otherwise show it and ask. Its
+   `factory-state` branch stays on GitHub; say so, and that
+   `git push origin --delete factory-state` removes it.
+8. **Stop the offer.** Run `"$BIN/factory-state" decline`, so new sessions
+   don't offer `/factory-install` again.
+9. **Hand over.** Show `git status` and `git diff --stat`, suggest the
+   message `chore: uninstall software factory`, and let them commit. Then
+   tell them what was kept and how to remove it themselves: the job history
+   is in `$HOME_DIR/jobs-archive`, and `rm -rf "$HOME_DIR"` removes it.
+
+   ```bash
+   gh label delete factory --yes
+   gh label delete factory:needs-info --yes
+   gh label delete factory:needs-human --yes
+   gh label delete factory:planned --yes
+   gh label delete factory:learning --yes
+   gh label delete factory:digest --yes
+   gh label delete factory:revert --yes
+   gh label delete factory:risk-ok --yes
+   gh label delete factory:rejected --yes
+   ```
+
+   `/factory-install` (or `"$PLUGIN/tools/factory-state" reset` to get the
+   offer back) reinstalls later.
+
+## Old in-repo install
+
+Installs before the factory home kept the factory inside the repo
+(`factory/bin/job` in the repo, no home).
 
 1. **Installed?** If `factory/bin/job` doesn't exist, say the factory isn't
    installed here and stop.
@@ -52,26 +119,11 @@ in Claude Code. Don't download it yourself.
 7. **CI.** If `.github/workflows/factory-checks.yml` exists and its only job
    runs `bash factory/checks.sh` after setup steps, delete it. If it does
    more, show it and ask.
-8. **`.gitignore`.** Keep `/factory/jobs/` and `/.worktrees/`: the job
-   history stays on disk and must stay out of git.
+8. **`.gitignore`.** Leave the `/factory/jobs/` and `/.worktrees/` lines:
+   the job history stays on disk and must stay out of git.
 9. **Stop the offer.** Run `"$PLUGIN/tools/factory-state" decline`, so new
    sessions don't offer `/factory-install` again.
 10. **Hand over.** Show `git status` and `git diff --stat`, suggest the
     message `chore: uninstall software factory`, and let them commit. Then
-    tell them what was kept and how to remove it themselves:
-
-    ```bash
-    rm -rf factory/jobs
-    gh label delete factory --yes
-    gh label delete factory:needs-info --yes
-    gh label delete factory:needs-human --yes
-    gh label delete factory:planned --yes
-    gh label delete factory:learning --yes
-    gh label delete factory:digest --yes
-    gh label delete factory:revert --yes
-    gh label delete factory:risk-ok --yes
-    gh label delete factory:rejected --yes
-    ```
-
-    `/factory-install` (or `"$PLUGIN/tools/factory-state" reset` to get the
-    offer back) reinstalls later.
+    tell them what was kept and how to remove it themselves: `rm -rf factory/jobs`,
+    and the label commands above.
