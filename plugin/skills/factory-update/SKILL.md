@@ -188,11 +188,15 @@ installed here: say so and stop.
      Show the diff and, on yes, `cp "$NEW" .github/workflows/factory-runner.yml`.
      After a move, say the old workflow can't run the factory (it looks for
      `factory/` in the repo). The command also publishes the home's code and
-     config to the `factory-state` branch. If it fails, show the error;
-     once it's fixed, run `"$HOME_DIR/factory/bin/runner" publish-state`.
-     Without a new workflow file (they said no), still run
-     `"$HOME_DIR/factory/bin/runner" publish-state`, so the branch has the
-     updated code.
+     config to the `factory-state` branch and pins a hash of that code in
+     the new workflow. If it fails, show the error; once it's fixed, run the
+     `workflow` command again. Tell them to commit and
+     merge the new workflow through a PR: until it's merged, CI will refuse to run,
+     because the branch's code no longer matches the hash the old workflow
+     pins. The code is already published, so if they say no, say CI will
+     refuse to run until a workflow with the new hash is merged. Never
+     offer `"$HOME_DIR/factory/bin/runner" publish-state` as a substitute:
+     alone it makes CI refuse to run too.
 5. Create the label that rejection memory needs. `--force` makes this safe when
    it already exists:
 

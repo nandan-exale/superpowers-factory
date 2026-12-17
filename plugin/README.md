@@ -594,8 +594,13 @@ default). It runs `$FACTORY/bin/runner tick --ci` on a schedule, with your
 `FACTORY_CLAUDE_TOKEN` and `FACTORY_GH_TOKEN` secrets. Runners are fresh
 machines, the workflow bootstraps the home from an orphan `factory-state`
 branch that holds the home's code, config and `jobs/`. Only the runner writes
-it; run `$FACTORY/bin/runner publish-state` after you change the home's config
-or update it. Missing worktrees are recreated from their pushed branches. Work a run didn't push is redone by the next one. If saving state
+it. The branch has no review or protection, so anyone (or any agent) who can
+push to it could change the code that runs with your secrets; the workflow
+therefore pins a hash of the published code (`FACTORY_CODE_SHA256`) and refuses to run
+any other code. After you change the home's config or update it, re-run
+`$FACTORY/bin/runner workflow --cli-version X.Y.Z > .github/workflows/factory-runner.yml`
+and merge the new workflow through a PR; `$FACTORY/bin/runner publish-state`
+alone makes CI refuse to run until you do. Missing worktrees are recreated from their pushed branches. Work a run didn't push is redone by the next one. If saving state
 fails twice, the run goes red and keeps `$FACTORY/jobs` as a workflow
 artifact. Check the setup with `$FACTORY/bin/doctor --ci`.
 

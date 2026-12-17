@@ -76,7 +76,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/lib/orchestrator/readonly.py factory/lib/orchestrator/pipeline.py \
     factory/lib/orchestrator/loop.py factory/lib/secretscan.py factory/lib/reporting.py \
     factory/lib/review_page.py \
-    factory/lib/session_learnings.py factory/lib/layout.py \
+    factory/lib/session_learnings.py factory/lib/layout.py factory/lib/state_hash.py \
     factory/bin/orchestrate \
     factory/config.json factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route \
     factory/bin/stop-hook factory/bin/doctor factory/bin/runner factory/runner-settings.json \
@@ -202,9 +202,13 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
      `gh secret set FACTORY_CLAUDE_TOKEN` prompts for the value, so they can
      paste it there.
   4. `runner workflow` publishes the home's code and config to the
-     `factory-state` branch, which the workflow bootstraps the home from.
-     Say that `"$FACTORY_HOME/factory/bin/runner" publish-state` must be
-     re-run after every change to the home's config or checks.
+     `factory-state` branch, which the workflow bootstraps the home from,
+     and pins a hash of that code in the workflow (`FACTORY_CODE_SHA256`).
+     Say that after every change to the home's config or checks they must
+     re-run `runner workflow` (as in step 2), then commit and
+     merge the new workflow through a PR. `"$FACTORY_HOME/factory/bin/runner" publish-state`
+     alone makes CI refuse to run: the branch's code no longer matches the
+     pinned hash.
   5. Run `"$FACTORY_HOME/factory/bin/doctor" --ci` and report any FAIL or WARN.
      The branch keeps job state too; don't protect it.
 
