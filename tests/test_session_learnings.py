@@ -360,7 +360,7 @@ class SymlinkTest(HookCase):
 class WordingTest(unittest.TestCase):
     def test_docs_name_the_feature(self):
         skill = (REPO / "plugin/skills/factory/SKILL.md").read_text()
-        for text in ("factory/bin/job learnings", "learnings accept", "learnings reject"):
+        for text in ("bin/job learnings", "learnings accept", "learnings reject"):
             self.assertIn(text, skill)
         readme = (REPO / "plugin/README.md").read_text()
         learning = readme.split("## The learning loop")[1].split("\n---\n")[0]

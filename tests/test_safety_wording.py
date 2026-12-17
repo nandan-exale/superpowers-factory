@@ -10,7 +10,7 @@ class SafetyWordingTest(unittest.TestCase):
         text = (PLUGIN / "skills/factory/SKILL.md").read_text()
         # Watching and the risk-ok resume are orchestrate's now: tests.test_loop and tests.test_pipeline check them.
         self.assertIn("PAUSED:", text)
-        self.assertIn("factory/bin/job resume", text)
+        self.assertIn("bin/job resume", text)
 
     def test_runner_watches_in_its_chores(self):
         text = (VENDOR / "factory/bin/runner").read_text()

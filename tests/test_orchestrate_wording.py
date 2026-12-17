@@ -6,7 +6,7 @@ SKILL = (Path(__file__).resolve().parents[1] / "plugin/skills/factory/SKILL.md")
 
 class SkillWordingTest(unittest.TestCase):
     def test_run_goes_through_the_script(self):
-        self.assertIn("factory/bin/orchestrate run", SKILL)
+        self.assertIn("bin/orchestrate run", SKILL)
 
     def test_busy_exit_is_not_retried(self):
         self.assertRegex(SKILL, r"exits `75`[^\n]*\n?[^\n]*another factory run\n?\s*is active")
@@ -18,8 +18,8 @@ class SkillWordingTest(unittest.TestCase):
             self.assertNotIn(word, SKILL, word)
 
     def test_talking_to_the_factory_is_kept(self):
-        for text in ("factory/bin/job feedback", "factory/bin/job reject", "factory/bin/job resume",
-                     "gh issue create --label factory", "factory/bin/job report"):
+        for text in ("bin/job feedback", "bin/job reject", "bin/job resume",
+                     "gh issue create --label factory", "bin/job report"):
             self.assertIn(text, SKILL, text)
 
 
