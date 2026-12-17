@@ -110,7 +110,7 @@ class HookCase(unittest.TestCase):
         return self.project.run("job", "learnings", *args)
 
     def seed(self, *bullets, session="s0"):
-        sl.propose(self.root, session, list(bullets))
+        sl.propose(sl.Where(self.root, self.root / "factory"), session, list(bullets))
 
 
 class HookTest(HookCase):
@@ -378,6 +378,20 @@ class WordingTest(unittest.TestCase):
         res = subprocess.run(["git", "grep", "-nE", r"gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|sk-ant-", "--",
                               "tests/fixtures/transcripts"], cwd=REPO, capture_output=True, text=True)
         self.assertEqual(res.stdout, "")
+
+
+class WhereTest(unittest.TestCase):
+    def test_state_lives_in_the_factory_dir_and_accept_edits_the_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, factory = Path(tmp) / "repo", Path(tmp) / "home" / "factory"
+            repo.mkdir()
+            factory.mkdir(parents=True)
+            where = sl.Where(repo, factory)
+            sl.propose(where, "s1", ["Run scripts/check before saying work is done."])
+            self.assertTrue((factory / "jobs" / "session-learnings" / "pending.md").is_file())
+            self.assertFalse((repo / "factory").exists())
+            sl.accept(where, [1])
+            self.assertIn("scripts/check", (repo / "AGENTS.md").read_text())
 
 
 if __name__ == "__main__":
