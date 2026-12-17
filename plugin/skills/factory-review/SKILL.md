@@ -35,14 +35,15 @@ and `about.md`. On a non-zero exit, show its message and stop; no lens runs.
 - Every name on the `ui-lenses:` line runs too, but only when the diff
   touches UI: a user would see the change on a page or screen. Judge that from
   the `file:` lines and the diff.
-- A lens runs only when `factory/agents/reviewer-<lens>.md` exists. Name any
+- A lens runs only when `reviewer-<lens>.md` exists in the factory home's
+  `factory/agents/` (`"$("$PLUGIN/tools/factory-home")"/factory/agents/`). Name any
   lens you skipped because its file is missing.
 
 ## 3. Run them
 
 Dispatch every chosen lens in parallel with the Agent tool, as
 `factory-review-lens` subagents. Tell each one its lens, the path
-`factory/agents/reviewer-<lens>.md` and the `dir:` folder.
+`<factory home>/factory/agents/reviewer-<lens>.md` and the `dir:` folder.
 
 ## 4. Print the result
 

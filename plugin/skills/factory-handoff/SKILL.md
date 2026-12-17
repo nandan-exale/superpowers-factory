@@ -7,7 +7,7 @@ description: Use after superpowers:writing-plans, or after any other skill or to
 
 Hand one approved spec + plan to the software factory. They can come from
 Superpowers or any other planning skill or tool. Your only
-output is one GitHub issue. You never write anything under `factory/`, never
+output is one GitHub issue. You never write anything in the factory home, never
 start `/factory run`, and never edit the spec or plan.
 
 Announce: "I'm using factory-handoff to file this plan for the factory."
@@ -17,7 +17,7 @@ Announce: "I'm using factory-handoff to file this plan for the factory."
 Use the spec and plan from this conversation. If there are none, take the
 newest file in `docs/superpowers/specs/` and in `docs/superpowers/plans/`,
 or ask your human partner where their planning tool saved them. Any `.md`
-file in the repo works, outside `factory/` and `.worktrees/`; a tool that
+file in the repo works, outside `factory/`; a tool that
 puts spec and plan in one file can pass the same path twice. Show both
 paths and ask your human partner to confirm before going on.
 
@@ -68,7 +68,8 @@ Read the spec and plan and propose:
 Give one line of reasoning for each and ask your human partner to confirm or
 change them. Don't file anything until they confirm.
 
-Then read the ESCALATE lists in `factory/agents/approver.md` (the general
+Then read the ESCALATE lists in the factory home's `factory/agents/approver.md`
+(`"$("$PLUGIN/tools/factory-home")"/factory/agents/approver.md`; the general
 list and any "In this project" list). If the plan clearly changes something
 on them, tell your human partner which rule, and that the approver will
 escalate, so the job will stop at needs-human for you to merge. This is
@@ -77,7 +78,7 @@ information only; it doesn't stop the handoff.
 ## 4. Split a large plan into parts
 
 Take the plan's task count and the cap (`handoff.max_tasks_per_part` in
-`factory/config.json`) from the `tasks:` and `max_tasks_per_part:` lines.
+the factory home's `factory/config.json`) from the `tasks:` and `max_tasks_per_part:` lines.
 If the plan has more tasks than the cap, or your human partner asks
 for parts, propose a split: consecutive task ranges, each ending where the
 tests pass and the change can be reviewed on its own, none over the cap.
@@ -112,7 +113,7 @@ gh issue create --title "<title>" --label factory --label factory:planned --body
 
 The block must be exactly as above: five `key: value` lines (three more for
 a part, below), paths relative to the repo root, the full 40-character sha.
-`factory/bin/job planned` refuses anything else.
+the factory home's `bin/job planned` refuses anything else.
 
 For a split plan, file one issue per part, in order, and wait for each
 `gh issue create` to print its URL before filing the next. Every part gets
@@ -128,7 +129,7 @@ Leave `depends` out of part 1. Title each `<title> (part <k>/<n>)`. Label
 every part `factory` and `factory:planned`: the factory holds a part until
 the part it depends on has merged.
 
-File the issue as yourself (the account `gh` is logged in as): `factory/bin/job planned` refuses planned issues whose author isn't the account running the factory.
+File the issue as yourself (the account `gh` is logged in as): the factory home's `bin/job planned` refuses planned issues whose author isn't the account running the factory.
 
 ## 6. Report
 

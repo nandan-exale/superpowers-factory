@@ -56,11 +56,11 @@ model proposes and the harness decides.
 
 | Plain automation | What the harness does here |
 |---|---|
-| The agent says "done, tests pass." | `factory/bin/gate` runs your `factory/checks.sh`. An exit code decides pass or fail. |
-| The agent edits the test or the check until it goes green. | `protected_paths`: no job can change the checks or the config it is judged by. |
+| The agent says "done, tests pass." | `$FACTORY/bin/gate` runs your `$FACTORY/checks.sh`. An exit code decides pass or fail. |
+| The agent edits the test or the check until it goes green. | The checks and config live in the factory home, outside the job's worktree, and `protected_paths` guards any repo files you add. |
 | The author reviews its own work. | Separate reviewer agents, each starting from a clean context, then an approver. UI and security reviewers join when the change touches those areas. |
 | A stuck agent loops and spends. | `max_rounds`, per-job and daily budgets, enforced in code. |
-| State lives in a chat that can be lost. | One state machine (`factory/bin/job`) is the only writer of job state. Each job has its own git worktree, and every agent run keeps its prompt, log and cost. |
+| State lives in a chat that can be lost. | One state machine (`$FACTORY/bin/job`) is the only writer of job state. Each job has its own git worktree, and every agent run keeps its prompt, log and cost. |
 | The agent guesses what you meant. | You design the feature first. The committed spec and plan are what the builder carries out. |
 | One model setting for everything. | Model and effort are chosen per role and per risk level, from config. |
 | The same mistake comes back every week. | The [learning loop](#the-learning-loop) turns recurring review findings into a lint rule, a test or a check. |
@@ -108,7 +108,7 @@ agents.
    | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. If the work would add a dependency or change a `risky_paths` or `protected_paths` file, and the issue's `## Pre-approved by the author` list doesn't cover it, intake asks one numbered question per trigger before any build. Planned issues skip this; their plan is used as written. |
    | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria; bug specs include how to reproduce the bug (skipped for planned issues). |
    | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. For a bug, the first commit is a test that reproduces it. |
-   | gate | `factory/bin/gate` | Runs your `factory/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
+   | gate | `$FACTORY/bin/gate` | Runs your `$FACTORY/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
    | review | reviewer agents | A code reviewer always; UX, UI and security reviewers when the change touches those areas. |
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
 
@@ -133,7 +133,7 @@ factory doesn't care which skill, plugin or tool wrote them (Spec Kit, Kiro,
 your own template, or by hand), as long as:
 
 - **They're Markdown files in the repo**, at any path relative to the root,
-  outside `factory/` and `.worktrees/`, with no `..`. For example
+  outside `factory/`, with no `..`. For example
   `specs/001-csv-export/plan.md` or `.kiro/specs/csv-export/tasks.md`. One
   file can serve as both spec and plan.
 - **They're committed and pushed** to your base branch. The issue pins the
@@ -214,8 +214,8 @@ npx plugins add nandan-exale/superpowers-factory
 Add `-t <target>` to install into one agent only (`claude-code`, `codex`,
 `cursor`, `github-copilot`), and set `DISABLE_TELEMETRY=1` to turn off its
 install telemetry. To update, run the same command again. Install from GitHub
-as shown, not from a local checkout: a local path is copied whole, `.git` and
-`.worktrees/` included.
+as shown, not from a local checkout: a local path is copied whole, `.git`
+included.
 
 The factory itself still runs on Claude Code; other agents get the install,
 handoff and update skills. Cursor installs get the skills but not the
@@ -236,25 +236,47 @@ install again:
 
 ---
 
+## Where the factory lives
+
+The factory doesn't live in your repo. Each project gets a **factory home**:
+
+```text
+~/.superpowers-factory/<repo>-<hash8>/      (or $FACTORY_HOME_ROOT/...)
+  repo.json         which repo this home builds
+  factory/          agents, bin/, config.json, checks.sh, jobs/, dashboard.html
+  worktrees/<job>/  one git worktree per job
+```
+
+Linked worktrees of the same repo share one home. Below, `$FACTORY` means the
+home's `factory/` folder. Print the home with the plugin's `tools/factory-home`
+from inside the project (or just ask `/factory`). Your repo keeps only the
+AGENTS.md section, `CLAUDE.md` and the CI checks workflow, so there is nothing
+factory-made to ignore or commit besides those.
+
+---
+
 ## Quick start
 
 1. **Open a session in your project.** The plugin notices the factory isn't
    installed and offers `/factory-install`. Say yes.
-2. **Let it set up.** It copies the factory into the project and adapts it:
-   - writes your real test, lint and build commands into `factory/checks.sh`;
+2. **Let it set up.** It copies the factory into the project's
+   [factory home](#where-the-factory-lives), outside your repo, and adapts it:
+   - writes your real test, lint and build commands into `$FACTORY/checks.sh`;
    - tailors the reviewer checklists to your stack;
    - creates the GitHub labels;
-   - adds a CI workflow and a check that runs before a session ends;
-   - runs `factory/bin/doctor` to confirm everything is in place.
+   - adds a CI workflow to the repo (the plugin's own hook runs the check
+     before a session ends);
+   - runs `$FACTORY/bin/doctor` to confirm everything is in place.
 
-   Review the changes, then commit and push them yourself.
+   The repo gets only the AGENTS.md section, `CLAUDE.md` and the CI workflow.
+   Review those changes, then commit and push them yourself.
 3. **Start a fresh session.** The factory's agents load at session start.
 4. **Design something.** Ask Claude to build a feature. Superpowers takes you
    through brainstorming and a written plan.
 5. **Hand it off.** When asked how to execute the plan, choose
    **"3. Factory"**. Confirm the risk level, and the issue is filed.
 6. **Run the factory.** In a fresh session: `/factory run`, or
-   `factory/bin/orchestrate run` from a terminal. Watch the PR appear on GitHub. Start with `concurrency: 1` and read every PR until you
+   `$FACTORY/bin/orchestrate run` from a terminal. Watch the PR appear on GitHub. Start with `concurrency: 1` and read every PR until you
    trust it.
 
 ### Things to ask
@@ -283,20 +305,20 @@ install again:
 | `/factory-review <pr\|branch>` | Claude Code | Reviews a PR or branch with the factory's reviewer lenses (code, security, and ux and ui for UI changes) and prints the findings by severity. Read-only; posts nothing to GitHub. |
 | `/factory run` | Claude Code | Builds every open `factory` issue, `concurrency` at a time. |
 | `/factory run <n>` | Claude Code | Builds only issue `#n`. |
-| `factory/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
-| `factory/bin/orchestrate run --dry-run [<n>]` | terminal | What `run` would start now; starts nothing. It still asks `job queue`, which marks merged jobs and catches up main. |
+| `$FACTORY/bin/orchestrate run [<n>]` | terminal | The same as `/factory run [<n>]`, without a Claude Code session. |
+| `$FACTORY/bin/orchestrate run --dry-run [<n>]` | terminal | What `run` would start now; starts nothing. It still asks `job queue`, which marks merged jobs and catches up main. |
 | `/factory <anything>` | Claude Code | Ask about jobs, give feedback on an escalated PR, or describe a new feature. |
-| `factory/bin/doctor` | terminal | Checks the install. `--fast` skips running your checks. It also warns about paths named in AGENTS.md that don't exist. |
+| `$FACTORY/bin/doctor` | terminal | Checks the install. `--fast` skips running your checks. It also warns about paths named in AGENTS.md that don't exist. |
 | `/factory review <pr\|branch>` | Claude Code | Runs the factory's reviewer lenses on any PR or branch. Read-only: posts nothing to GitHub. |
-| `factory/bin/job learnings [accept\|reject <n>...]` | terminal | Lists the session learnings the Stop hook proposed. `accept` adds them to AGENTS.md, `reject` drops them for good. |
-| `factory/bin/job summary [--json]` | terminal | Table of jobs: stage, PR, cost against budget, time. `--json` prints the same facts as one JSON document. |
-| `factory/bin/job queue [--json]` | terminal | What `/factory run` would do with each issue right now. `--json` prints the rows as one JSON document. |
+| `$FACTORY/bin/job learnings [accept\|reject <n>...]` | terminal | Lists the session learnings the Stop hook proposed. `accept` adds them to AGENTS.md, `reject` drops them for good. |
+| `$FACTORY/bin/job summary [--json]` | terminal | Table of jobs: stage, PR, cost against budget, time. `--json` prints the same facts as one JSON document. |
+| `$FACTORY/bin/job queue [--json]` | terminal | What `/factory run` would do with each issue right now. `--json` prints the rows as one JSON document. |
 
 Each agent runs as its own `claude -p` process, started by
-`factory/bin/orchestrate`; `factory/jobs/<id>/runs/` holds every run's prompt,
+`$FACTORY/bin/orchestrate`; `$FACTORY/jobs/<id>/runs/` holds every run's prompt,
 log and cost.
 
-A live dashboard: `cd factory && python3 -m http.server`, then open
+A live dashboard: `cd "$FACTORY" && python3 -m http.server`, then open
 <http://localhost:8000/dashboard.html>. On narrow screens the Needs human
 column comes first, and the Done column shows its six most recent jobs, with a
 button for the rest. Finished cards hide their round rows; the drawer keeps them.
@@ -322,7 +344,7 @@ so you can re-plan.
 - **To stop** a job, close the issue or reject it with `/factory`. A rejection
   labels the issue `factory:rejected`, and later intakes check new issues
   against it; remove that label to undo it.
-- **To review an escalated job offline**, open `factory/jobs/<job>/review.html`.
+- **To review an escalated job offline**, open `$FACTORY/jobs/<job>/review.html`.
   The factory writes it when a job moves to needs-human: the branch diff
   grouped by importance, each reviewer finding linked to its hunk. The
   dashboard links to it. It has no scripts and loads nothing from the network,
@@ -333,7 +355,7 @@ so you can re-plan.
 The factory comments as you, and GitHub doesn't notify you about your own
 comments. So set up a notification, or check two places instead:
 
-- **A notify command.** Set `notify.command` in `factory/config.json` and the
+- **A notify command.** Set `notify.command` in `$FACTORY/config.json` and the
   factory runs it whenever a job moves to needs-human or needs-info. It runs
   without a shell; the details arrive as `FACTORY_NOTIFY_TITLE`,
   `FACTORY_NOTIFY_MESSAGE`, `FACTORY_NOTIFY_URL`, `FACTORY_NOTIFY_STAGE` and
@@ -354,35 +376,45 @@ comments. So set up a notification, or check two places instead:
   first line lists what needs you, for example
   `Needs you: #12 (needs-human, 2d), #15 (needs-info, 5h)`. A runner posts it
   on its own; without one, the end of each `/factory run` posts it. Each
-  needs-human row names the job's review page path, `factory/jobs/<job>/review.html`.
+  needs-human row names the job's review page path, `$FACTORY/jobs/<job>/review.html`.
 - **A saved search.** On your repo's Issues tab, search
   `is:open label:factory:needs-human,factory:needs-info` and save it.
 
 `/factory report` prints the same report (spend, throughput, escalations,
 findings, gate pass rate) without posting it, and the dashboard shows a summary
-strip from `factory/jobs/report.json`.
+strip from `$FACTORY/jobs/report.json`.
 
 ### Keeping the factory up to date
 
 When the plugin is newer than a project's factory, Claude offers
 `/factory-update` at the start of a session. It copies files you haven't
-changed, adds new config keys while keeping your values, never touches
-`factory/checks.sh`, and asks you about any file both you and the plugin
-changed.
+changed in the factory home, adds new config keys while keeping your values,
+never touches `$FACTORY/checks.sh`, and asks you about any file both you and
+the plugin changed.
+
+### Moving an older install
+
+Installed before the factory home existed? The factory then lived in your repo
+(`factory/`, `.claude/skills/factory/`, a Stop hook in `.claude/settings.json`,
+worktrees in `.worktrees/`). The session start says so; run `/factory-update`.
+It moves the install into the factory home, keeps your job history and your
+edits to `checks.sh` and `config.json`, and leaves the removal of the old files
+and the commit to you. If a project ends up with both copies, it asks which to
+keep (`factory-migrate --keep-home` or `--keep-repo`). It never deletes jobs.
 
 ### Removing the factory
 
 Run `/factory-uninstall` in the project. It stops the runner, removes the
-factory's files, Stop hook, CI workflow and AGENTS.md section, and shows you
-the diff to commit. It keeps `factory/jobs/` (your job history), your own
-`factory/checks.sh` and the GitHub labels, and prints the commands to delete
+factory home's files, CI workflow and AGENTS.md section, and shows you the
+diff to commit. It keeps `$FACTORY/jobs/` (your job history), your own
+`$FACTORY/checks.sh` and the GitHub labels, and prints the commands to delete
 them if you want to. It refuses while a job still has a worktree.
 
 ---
 
 ## Configuration
 
-Everything lives in **`factory/config.json`** in your project. The factory can't
+Everything lives in **`$FACTORY/config.json`** in the factory home. The factory can't
 change this file itself; edit it by hand and commit.
 
 ### The basics
@@ -393,7 +425,7 @@ change this file itself; edit it by hand and commit.
 | `max_rounds` | `3` | Build → review rounds before a job is escalated to you. |
 | `base_branch` | `"main"` | Branch jobs start from and merge into. |
 | `merge_method` | `"merge"` | `merge`, `squash` or `rebase` (must be allowed by the repo). |
-| `protected_paths` | `factory/checks.sh`, `factory/config.json` | Files no job may change. Add paths only when no job should ever touch them. |
+| `protected_paths` | none | Repo files no job may change. The factory's own files sit outside the repo, so jobs can't reach them. Add paths only when no job should ever touch them. |
 | `ports` | `{"base": 5100, "step": 10}` | Ports given to each job's dev server. |
 | `labels` | `factory`, `factory:planned`, … | GitHub label names, if you need different ones. |
 | `digest` | `{"enabled": true, "hour": 9, "days": 1}` | `enabled`, `hour` (local, 0–23) and `days` (the period the digest covers). Set `enabled` to `false` to stop posting. |
@@ -428,7 +460,7 @@ chosen per job by its risk:
   want Opus everywhere.
 - `routing.<risk>.code` is the code reviewer; `surface_reviewers` adds reviewers
   when intake says a change touches the UI or security.
-- See what an agent will run on: `factory/bin/job agent <job> <role>`.
+- See what an agent will run on: `$FACTORY/bin/job agent <job> <role>`.
 
 ### The advisor
 
@@ -504,9 +536,9 @@ Keychain item holding its token. See below.
 
 | File | What it is |
 |---|---|
-| `factory/checks.sh` | Your project's checks. Must exit non-zero on any failure. |
-| `factory/runner-settings.json` | Sandbox and permission rules for every agent the factory starts. Add your package registries to `sandbox.network.allowedDomains`. |
-| `factory/agents/reviewer-*.md` | Reviewer checklists, tailored at install. |
+| `$FACTORY/checks.sh` | Your project's checks. Must exit non-zero on any failure. |
+| `$FACTORY/runner-settings.json` | Sandbox and permission rules for every agent the factory starts. Add your package registries to `sandbox.network.allowedDomains`. |
+| `$FACTORY/agents/reviewer-*.md` | Reviewer checklists, tailored at install. |
 | `AGENTS.md` | Setup and validation commands every agent reads. |
 
 ---
@@ -514,10 +546,10 @@ Keychain item holding its token. See below.
 ## Hands-off running
 
 Want the factory to work while you're away? The runner starts
-`factory/bin/orchestrate run` on a schedule, but only when there's work.
+`$FACTORY/bin/orchestrate run` on a schedule, but only when there's work.
 
-1. **Make a separate clone** of your project for the runner. It never touches a
-   checkout with uncommitted changes.
+1. **Make a separate clone** of your project for the runner, and install the
+   factory there. It never touches a checkout with uncommitted changes.
 2. **Give it a login token** (you do this; the plugin never sees it):
    ```bash
    claude setup-token
@@ -528,11 +560,11 @@ Want the factory to work while you're away? The runner starts
    pushes, no deletion).
 4. **Install the schedule**, in the runner's clone:
    ```bash
-   factory/bin/runner install
+   $FACTORY/bin/runner install
    ```
 
-Check on it with `factory/bin/runner status`. Remove it with
-`factory/bin/runner uninstall`.
+Check on it with `$FACTORY/bin/runner status`. Remove it with
+`$FACTORY/bin/runner uninstall`.
 
 Each run is headless, uses `--permission-mode dontAsk`, and runs commands in
 Claude Code's sandbox: writes stay in the project, network access is limited
@@ -546,25 +578,26 @@ sudo apt install bubblewrap socat          # Claude Code's Linux sandbox
 claude setup-token                         # prints a long-lived token
 secret-tool store --label factory service factory-claude-token   # paste it
 # or: mkdir -p ~/.config/factory && install -m 600 /dev/stdin ~/.config/factory/claude-token
-factory/bin/runner install                 # a systemd user timer every runner.interval_minutes
+$FACTORY/bin/runner install                 # a systemd user timer every runner.interval_minutes
 loginctl enable-linger "$USER"             # keep it running while you're logged out
-factory/bin/doctor
+$FACTORY/bin/doctor
 ```
 
-`factory/bin/runner status` shows the timer and the log; `factory/bin/runner
+`$FACTORY/bin/runner status` shows the timer and the log; `$FACTORY/bin/runner
 uninstall` removes it. The runner refuses a token file that isn't mode 600
 and yours, and won't start Claude without bubblewrap and socat.
 
 ### GitHub Actions
 
 `/factory-install` can add `.github/workflows/factory-runner.yml` (off by
-default). It runs `factory/bin/runner tick --ci` on a schedule, with your
+default). It runs `$FACTORY/bin/runner tick --ci` on a schedule, with your
 `FACTORY_CLAUDE_TOKEN` and `FACTORY_GH_TOKEN` secrets. Runners are fresh
-machines, so job state lives on an orphan `factory-state` branch that only
-the runner writes, and missing worktrees are recreated from their pushed
-branches. Work a run didn't push is redone by the next one. If saving state
-fails twice, the run goes red and keeps `factory/jobs` as a workflow
-artifact. Check the setup with `factory/bin/doctor --ci`.
+machines, the workflow bootstraps the home from an orphan `factory-state`
+branch that holds the home's code, config and `jobs/`. Only the runner writes
+it; run `$FACTORY/bin/runner publish-state` after you change the home's config
+or update it. Missing worktrees are recreated from their pushed branches. Work a run didn't push is redone by the next one. If saving state
+fails twice, the run goes red and keeps `$FACTORY/jobs` as a workflow
+artifact. Check the setup with `$FACTORY/bin/doctor --ci`.
 
 ---
 
@@ -572,7 +605,7 @@ artifact. Check the setup with `factory/bin/doctor --ci`.
 
 The factory's agents can run under Claude Code, OpenAI Codex CLI, OpenCode,
 GitHub Copilot CLI or Cursor CLI: one per project, set by `runtime` in
-`factory/config.json` (`claude`, `codex`, `opencode`, `copilot`, `cursor`).
+`$FACTORY/config.json` (`claude`, `codex`, `opencode`, `copilot`, `cursor`).
 
 - **Install the plugin** in any of these agents with
   `npx plugins add nandan-exale/superpowers-factory` (see
@@ -583,7 +616,7 @@ GitHub Copilot CLI or Cursor CLI: one per project, set by `runtime` in
   `frontier`), written to `runtimes.<runtime>.tiers`. Routing names tiers, so
   nothing else changes. The factory section goes in `AGENTS.md`, which every
   one of these agents reads.
-- **Run it** with `/factory run` in your agent, or `factory/bin/orchestrate
+- **Run it** with `/factory run` in your agent, or `$FACTORY/bin/orchestrate
   run` in a terminal.
 
 What differs per runtime:
@@ -598,11 +631,11 @@ What differs per runtime:
 
 - **Unknown cost.** Where cost is `n/a (<k> runs)`, the dollar budgets can't
   see the spend: set `budgets.job_runs` (agent runs per job) and
-  `budgets.daily_runs` (per 24 hours). `factory/bin/doctor` warns until you do.
+  `budgets.daily_runs` (per 24 hours). `$FACTORY/bin/doctor` warns until you do.
 - **Checks before the gate.** Only Claude Code runs the Stop hook. On other
   runtimes the builder gets one nudge to fix failing checks before the gate,
   and the gate runs `checks.sh` on every runtime.
-- **Deny rules bind only Claude Code.** `factory/runner-settings.json`'s rules
+- **Deny rules bind only Claude Code.** `$FACTORY/runner-settings.json`'s rules
   (secret files, force pushes) are Claude Code settings. Other agents aren't
   held to them; the factory checks after each read-only agent that it changed
   nothing but its own file, and the runner hands each agent only its own
@@ -612,7 +645,7 @@ What differs per runtime:
   on Linux from `secret-tool` (service `factory-<runtime>-token`) or
   `~/.config/factory/<runtime>-token` (mode 600). On GitHub Actions the secret
   is `FACTORY_<RUNTIME>_TOKEN` (for example `FACTORY_CODEX_TOKEN`), and
-  `factory/bin/runner workflow --cli-version X.Y.Z` pins that runtime's CLI.
+  `$FACTORY/bin/runner workflow --cli-version X.Y.Z` pins that runtime's CLI.
   Only Claude Code needs bubblewrap and socat.
 
 ---
@@ -632,7 +665,7 @@ file say so, and are yours to make.
 A second source is your own interactive sessions. When a turn ends, a Stop hook
 reads what you typed and proposes the rule-shaped corrections ("never …",
 "don't …", "we always …") as bullets in
-`factory/jobs/session-learnings/pending.md`, at most 3 per session. Nothing
+`$FACTORY/jobs/session-learnings/pending.md`, at most 3 per session. Nothing
 reaches `AGENTS.md` until you accept it: ask `/factory` to review the pending
 learnings, and it lists them and accepts or rejects each one on your say-so.
 Rejected bullets are never proposed again.
@@ -645,8 +678,9 @@ Rejected bullets are never proposed again.
   and the reviewers agree. Merging an escalated PR on GitHub is your approval.
 - **Spending.** Per-job and daily budgets are enforced in code, not left to the
   model.
-- **Your checks.** Jobs can't change `factory/checks.sh` or
-  `factory/config.json`, so a job can't weaken the checks it's judged by.
+- **Your checks.** The factory's checks and config live in the factory home,
+  outside the repo and the job's worktree, so a job can't weaken the checks
+  it's judged by.
 - **New rules.** Learning proposals only become work when you add the label.
 - **Credentials.** The runner's token stays in your Keychain and is kept away
   from the commands agents run.
@@ -654,12 +688,12 @@ Rejected bullets are never proposed again.
 ### After the merge
 
 - **Watching the base branch.** After each merge the factory watches the
-  workflow runs on the merged commit (`watch` in `factory/config.json`). If
+  workflow runs on the merged commit (`watch` in `$FACTORY/config.json`). If
   one fails, it pauses the queue, opens a `Revert "<title>"` PR labeled
   `factory:revert`, and comments on the original PR and issue. It never merges
-  the revert. Merge it or fix forward, then run `factory/bin/job resume`.
-- **Pausing by hand.** `factory/bin/job pause <reason>` stops new work and
-  merges; `factory/bin/job resume` clears it. `doctor`, `job summary` and the
+  the revert. Merge it or fix forward, then run `$FACTORY/bin/job resume`.
+- **Pausing by hand.** `$FACTORY/bin/job pause <reason>` stops new work and
+  merges; `$FACTORY/bin/job resume` clears it. `doctor`, `job summary` and the
   dashboard show the pause.
 - **Risky changes.** A PR that changes files matching `risky_paths`
   (dependencies, lock files, CI workflows, Dockerfiles, Terraform) is reviewed
@@ -671,7 +705,7 @@ Rejected bullets are never proposed again.
   remain, and to you on the last round. Running checks make the merge wait, up
   to `watch.pr_max_minutes`, then the job stops for you. Workflows in
   `watch.ignore_workflows` are ignored.
-- **Secrets.** The builder pushes with `factory/bin/job push`, which refuses
+- **Secrets.** The builder pushes with `$FACTORY/bin/job push`, which refuses
   to push added lines that look like private keys or tokens. Merge commits are
   scanned against their first parent. Private keys and AWS, GitHub, Anthropic
   and Slack tokens are flagged on every path; `secret_scan.allow` (default
@@ -697,17 +731,20 @@ Everything below happens on your machine or in your GitHub project. The plugin
 has no server of its own, and no telemetry.
 
 **At session start.** A hook runs `hooks/factory-session.py`. It runs
-`git` to read the project's `origin` and checks whether `factory/` exists, then
-tells Claude one of three things: offer `/factory-install`, offer
-`/factory-update`, or offer the factory as a third way to execute a Superpowers
-plan. It writes nothing and makes no network calls. If you decline the install
+`git` to read the project's `origin` and checks whether the project has a
+factory home (or an older in-repo `factory/`), then tells Claude one of these:
+offer `/factory-install`, offer `/factory-update` (also for an install that
+should move into the home, or one that exists in both places), or offer the
+factory as a third way to execute a Superpowers plan. It writes nothing and makes no network calls. If you decline the install
 offer, `tools/factory-state decline` writes a `factory-declined` marker in the
 clone's `.git` folder; `tools/factory-state reset` removes it.
 
-**When a turn ends.** A hook runs `hooks/factory-learn.py`. It reads the
+**When a turn ends.** Two hooks run. `hooks/factory-stop.py` runs the factory
+home's `bin/stop-hook` on the session's tree, which runs your checks; it does
+nothing in a project without a home. `hooks/factory-learn.py` reads the
 session transcript and the project's agent file (`AGENTS.md`, else
-`CLAUDE.md`), and writes only under `factory/jobs/session-learnings/`, which is
-gitignored. It never edits `AGENTS.md`. It makes no network or model calls: the
+`CLAUDE.md`), and writes only under `$FACTORY/jobs/session-learnings/`, in the
+factory home. It never edits `AGENTS.md`. It makes no network or model calls: the
 bullets come from fixed rules, and any that look like a secret are dropped. It
 skips factory job sessions and projects without the factory.
 
@@ -716,46 +753,47 @@ comments on its issue with that text, once, and files one follow-up issue for
 it. The follow-up has no `factory` label, so you decide whether to build it.
 
 **When you run `/factory-install`.** After you say yes, it writes into the
-project, and leaves the commit to you:
+project and the factory home, and leaves the commit to you:
 
-- `factory/`, `factory/agents/` and `.claude/skills/factory/`: the factory;
-- a Stop hook in `.claude/settings.json` that runs `factory/checks.sh` before
-  an interactive session ends;
-- `.github/workflows/factory-checks.yml`, and `factory-runner.yml` only if you
-  choose the GitHub Actions runner;
-- a section in `AGENTS.md` (and an `@AGENTS.md` line in `CLAUDE.md`), and
-  entries in `.gitignore`;
+- the factory home, outside the repo (`${FACTORY_HOME_ROOT:-~/.superpowers-factory}/<repo>-<hash8>/`):
+  the factory's agents, scripts and config in `factory/`, `repo.json`, and job
+  worktrees in `worktrees/`;
+- in the repo: `.github/workflows/factory-checks.yml`, and
+  `factory-runner.yml` only if you choose the GitHub Actions runner;
+- in the repo: a section in `AGENTS.md` and an `@AGENTS.md` line in `CLAUDE.md`;
 - GitHub labels, created with your `gh` login.
 
-`/factory-uninstall` removes these, except the labels, the `.gitignore`
-entries and your job history.
+It adds no Stop hook to `.claude/settings.json`, no `.gitignore` entries and no
+`.claude/skills/factory/`: the plugin ships the `/factory` skill and the Stop
+hook. `/factory-uninstall` removes the home's factory files, the workflows and
+the AGENTS.md section, but keeps the labels and your job history.
 
 **When you run `/factory-review`.** `tools/factory-review-diff` reads the
 pull request with `gh pr view` and `gh pr diff`, or, for a branch, runs `git
 fetch` of the base branch and `git diff` and `git log` against it. It writes
 the diff and description to a temp folder, which the skill deletes when it is
 done. Read-only subagents with only Read, Grep and Glob apply the reviewer
-checklists in `factory/agents/` (the copies in your checked-out branch, so a branch that edits them is reviewed with its own version). It posts nothing to GitHub and changes no
+checklists in `$FACTORY/agents/` (the factory home's copies, which a branch under review can't change). It posts nothing to GitHub and changes no
 branch or file in your project.
 
-**When the factory runs a job.** `factory/bin/orchestrate` starts your agent
+**When the factory runs a job.** `$FACTORY/bin/orchestrate` starts your agent
 CLI headless, once per agent. With Claude Code that is `claude -p
 --permission-mode dontAsk`: nothing is asked, so anything outside the allow
-list in `factory/runner-settings.json` is refused. Commands run in Claude
+list in `$FACTORY/runner-settings.json` is refused. Commands run in Claude
 Code's sandbox, with the network limited to GitHub and the hosts you add.
 Agents edit files in the job's worktree, run `git` and `gh`, push the job's
 branch, open a pull request and comment on it, and the approver merges it when
 the checks pass and the reviewers agree. The same file denies reading `.env`
-and `~/.ssh`, force pushes, and edits to the factory's own scripts, config and
-checks. Other runtimes are looser: Copilot CLI runs with `--allow-all-tools`
+and `~/.ssh` and force pushes. The factory's own scripts, config and checks
+live in the factory home, outside the job's worktree. Other runtimes are looser: Copilot CLI runs with `--allow-all-tools`
 and Cursor CLI with `--force`, and
 [the deny rules bind only Claude Code](#using-another-agent).
 
-**When you install the scheduled runner.** `factory/bin/runner install` adds a
+**When you install the scheduled runner.** `$FACTORY/bin/runner install` adds a
 LaunchAgent (macOS) or a systemd user unit (Linux) that starts the orchestrator
 on a schedule. It reads a login token that you stored yourself in the Keychain,
 `secret-tool` or `~/.config/factory/`; the plugin never asks for it and agents
-can't read it. `factory/bin/runner uninstall` removes the schedule.
+can't read it. `$FACTORY/bin/runner uninstall` removes the schedule.
 
 **What leaves your machine.**
 
@@ -765,7 +803,7 @@ can't read it. `factory/bin/runner uninstall` removes the schedule.
   prompts and code any session with that agent sends.
 
 Nothing is sent to the plugin's author. Job state, costs and review findings
-stay in `factory/jobs/` in your clone (gitignored); the learning loop reads
+stay in `$FACTORY/jobs/` in the factory home on your machine; the learning loop reads
 only those files. The plugin stores no personal data and is not aimed at
 children.
 
@@ -775,11 +813,11 @@ children.
 
 | Problem | Try |
 |---|---|
-| Something seems off | `factory/bin/doctor` lists each check as PASS, WARN or FAIL with the fix. |
-| `factory/bin/orchestrate` can't find an agent | `factory/bin/doctor` names the missing file in `factory/agents/`; `/factory-update` restores it. |
+| Something seems off | `$FACTORY/bin/doctor` lists each check as PASS, WARN or FAIL with the fix. |
+| `$FACTORY/bin/orchestrate` can't find an agent | `$FACTORY/bin/doctor` names the missing file in `$FACTORY/agents/`; `/factory-update` restores it. |
 | Claude doesn't offer `/factory-install` | The project needs a GitHub `origin`. If you declined before, `tools/factory-state reset` (in the plugin) brings the offer back. |
-| A job is stuck or escalated | `factory/bin/job summary`, then read the PR's evidence block and the latest `factory/jobs/<job>/decision.md`. For an escalated job, open `factory/jobs/<job>/review.html` (the diff by importance, findings linked to hunks); `review_page_error` in `job.json` says why there is none. |
-| The runner isn't running | `factory/bin/runner status` shows the last runs and why it skipped. |
+| A job is stuck or escalated | `$FACTORY/bin/job summary`, then read the PR's evidence block and the latest `$FACTORY/jobs/<job>/decision.md`. For an escalated job, open `$FACTORY/jobs/<job>/review.html` (the diff by importance, findings linked to hunks); `review_page_error` in `job.json` says why there is none. |
+| The runner isn't running | `$FACTORY/bin/runner status` shows the last runs and why it skipped. |
 | Nothing starts, `wait … daily budget` | The daily spend limit is reached; it clears as the last 24 hours roll over, or raise `budgets.daily_usd`. |
 
 ---
