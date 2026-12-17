@@ -839,7 +839,7 @@ def cmd_learn():
         if len(jobs) < cfg["threshold"] or recently_filed(state.get(tag), cfg["window_days"]):
             continue
         path = write_evidence(tag, hits[tag], cfg["window_days"])
-        out.append(f"LEARN: {tag} ({len(jobs)} jobs) {path.relative_to(REPO)}")
+        out.append(f"LEARN: {tag} ({len(jobs)} jobs) {path.relative_to(HOME)}")
     print("\n".join(out) or "LEARN: none")
 
 
@@ -871,7 +871,7 @@ def cmd_learn_file(tag):
     if not TAG_NAME.fullmatch(tag):
         die(f"not a learning tag: {tag!r}")
     proposal = tag_dir(tag) / "proposal.md"
-    rel = proposal.relative_to(REPO)
+    rel = proposal.relative_to(HOME)
     if not proposal.exists():
         die(f"{rel} missing; spawn the learner first")
     lines = proposal.read_text().splitlines()
@@ -900,7 +900,7 @@ def cmd_learn_file(tag):
     room = max(0, LEARN_BODY_LIMIT - len(head) - len(tail))
     if len(evidence) > room:
         evidence = (close_fences(evidence[:room])
-                    + f"\n\n(truncated; full evidence in {evidence_path.relative_to(REPO)})")
+                    + f"\n\n(truncated; full evidence in {evidence_path.relative_to(HOME)})")
     else:
         evidence = close_fences(evidence)
     url = gh("issue", "create", "--title", f"Factory learning: {defuse(title)[:LEARN_TITLE_LIMIT]}",
@@ -2742,12 +2742,12 @@ def main(argv):
         elif cmd == "record-run" and len(args) == 2 and args[1] == "learner":
             if not TAG_NAME.fullmatch(args[0]):
                 die(f"not a learning tag: {args[0]!r}")
-            print(record_run(tag_dir(args[0]), "learner", sys.stdin.read()).relative_to(REPO))
+            print(record_run(tag_dir(args[0]), "learner", sys.stdin.read()).relative_to(HOME))
         elif cmd == "record-run" and len(args) == 2:
             job = resolve(args[0], lock=True)
             path = record_run(job_dir(job["id"]), args[1], sys.stdin.read())
             save(sync(job))
-            print(path.relative_to(REPO))
+            print(path.relative_to(HOME))
         elif cmd == "set-session" and len(args) == 3:
             job = resolve(args[0], lock=True)
             save({**job, "sessions": {**(job.get("sessions") or {}), args[1]: args[2]}})
