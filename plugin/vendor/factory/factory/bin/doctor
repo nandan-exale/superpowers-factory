@@ -369,7 +369,7 @@ def check_paused():
         reason = json.loads(path.read_text()).get("reason", "?")
     except ValueError:
         reason = "paused.json is unreadable"
-    return [warn(f"{reason}; factory/bin/job resume clears it once the base branch is fixed")]
+    return [warn(f"{reason}; {layout.command(HOME, 'bin/job resume')} clears it once the base branch is fixed")]
 
 
 RUNNER_ALLOW = ("Bash(factory/bin/job *)", "Bash(factory/bin/gate *)", "Bash(factory/bin/route *)",
@@ -446,7 +446,7 @@ def linux_runner_checks(name, service):
         problems.append(warn("systemctl not found; the systemd timer can't run"))
     elif subprocess.run(["systemctl", "--user", "is-active", f"{unit_name()}.timer"],
                         capture_output=True, text=True).stdout.strip() != "active":
-        problems.append(warn("runner timer not active; run factory/bin/runner install"))
+        problems.append(warn(f"runner timer not active; run {layout.command(HOME, 'bin/runner install')}"))
     return problems
 
 
@@ -503,7 +503,7 @@ def check_runner():
     if platform_name() == "Darwin" and shutil.which("launchctl"):
         if subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{launchd_label()}"],
                           capture_output=True, text=True).returncode != 0:
-            problems.append(warn("runner LaunchAgent not loaded; run factory/bin/runner install"))
+            problems.append(warn(f"runner LaunchAgent not loaded; run {layout.command(HOME, 'bin/runner install')}"))
     return problems
 
 

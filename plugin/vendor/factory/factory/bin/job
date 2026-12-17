@@ -430,7 +430,7 @@ def paused():
     except FileNotFoundError:
         return None
     except (OSError, ValueError):
-        return {"reason": "paused.json is unreadable; run factory/bin/job resume", "job": None, "sha": None,
+        return {"reason": f"paused.json is unreadable; run {layout.command(HOME, 'bin/job resume')}", "job": None, "sha": None,
                 "time": "?"}
 
 
@@ -442,11 +442,11 @@ def pause(reason, job_id=None, sha=None):
 
 
 def paused_line(p):
-    return f"PAUSED: {p['reason']} (since {p['time']}; run factory/bin/job resume after fixing)"
+    return f"PAUSED: {p['reason']} (since {p['time']}; run {layout.command(HOME, 'bin/job resume')} after fixing)"
 
 
 def cmd_pause(reason):
-    require(reason.strip(), "give a reason: factory/bin/job pause <reason>")
+    require(reason.strip(), f"give a reason: {layout.command(HOME, 'bin/job pause <reason>')}")
     pause(reason.strip())
     print(paused_line(paused()))
 
@@ -509,7 +509,7 @@ def cmd_push(job):
         for hit in hits:
             print(f"SECRET: {hit}")
         print("Nothing was pushed. Remove the secret from your commits (amend or rebase; the branch "
-              "isn't pushed yet), then run factory/bin/job push again.")
+              f"isn't pushed yet), then run {layout.command(HOME, 'bin/job push')} {job['id']} again.")
         sys.exit(1)
     git(job, "push", "-u", "origin", job["branch"])
     print(f"PUSHED: {job['branch']}")
@@ -682,7 +682,7 @@ def open_revert_pr(job, failed):
              "--title", f'Revert "{job["title"]}"',
              "--body", f"{MARKER}\nReverts #{job['pr']} ({sha[:7]}): {BASE} failed after it merged.\n\n{runs}\n\n"
                        f"The factory never merges this PR. Merge it, or fix {BASE} forward, "
-                       "then run `factory/bin/job resume`.").strip()
+                       f"then run {layout.shared_command(HOME, 'bin/job resume')}.").strip()
     m = re.search(r"/pull/(\d+)$", url)
     require(m, f"gh pr create printed {url!r}, not a PR URL")
     return int(m.group(1))
@@ -703,7 +703,7 @@ def revert_for(job, failed):
     body = (f"### Factory: {BASE} failed after this merged\n\n{runs}\n\n"
             + (f"Revert PR: #{revert_pr} (not merged automatically).\n\n" if revert_pr
                else f"No revert PR: {why}.\n\n")
-            + "The queue is paused; run `factory/bin/job resume` when the base branch is green.")
+            + f"The queue is paused; run {layout.shared_command(HOME, 'bin/job resume')} when the base branch is green.")
     for kind, number in (("pr", job["pr"]), ("issue", job["issue"])):
         try:
             comment(kind, number, body)
@@ -1891,7 +1891,7 @@ def advance(job, stage):
             f"{job['id']}: {old} → {stage} is not a legal transition")
     if stage == "merging":
         p = paused()
-        require(not p, f"the queue is paused: {p['reason'] if p else ''}; run factory/bin/job resume first")
+        require(not p, f"the queue is paused: {p['reason'] if p else ''}; run {layout.command(HOME, 'bin/job resume')} first")
     if old == "gate" and stage in {"build", "needs-human"} and gate_found_secrets(job):
         stop_for_human(job, SECRET_WHY)
         return job
@@ -1936,7 +1936,7 @@ def advance(job, stage):
         require(decision == want, f"intake.md says DECISION: {decision}, not {want}")
         title = f"### Factory intake: {decision}"
         if stage == "spec":
-            require(job["agents"], "route the job first: factory/bin/route " + job["id"])
+            require(job["agents"], f"route the job first: {layout.command(HOME, 'bin/route')} {job['id']}")
             i = job["intake"]
             title += f" (risk {i['risk']}, surfaces: {', '.join(i['surfaces']) or 'none'})"
         comment("issue", job["issue"], f"{title}\n\n{intake_body()}")
@@ -1988,7 +1988,7 @@ def advance(job, stage):
 
     elif old == "gate":
         checks = round_dir(job) / "checks.md"
-        require(checks.exists(), f"run the gate first: factory/bin/gate {job['id']}")
+        require(checks.exists(), f"run the gate first: {layout.command(HOME, 'bin/gate')} {job['id']}")
         h = header(checks)
         require(h.get("COMMIT") == git(job, "rev-parse", "HEAD").stdout.strip(),
                 "checks.md was written for another commit; run the gate again")
@@ -2390,7 +2390,7 @@ def sync_main():
 
 def cmd_merge(job):
     p = paused()
-    require(not p, f"the queue is paused: {p['reason'] if p else ''}; run factory/bin/job resume first")
+    require(not p, f"the queue is paused: {p['reason'] if p else ''}; run {layout.command(HOME, 'bin/job resume')} first")
     sync(job)
     if job["stage"] == "approve":
         save(advance(job, "merging"))
@@ -2568,7 +2568,7 @@ def cmd_agent(job, role):
     elif role == "advisor":
         setting = advisor_setting(CONFIG.get("advisor"))
     elif not job["agents"]:
-        die(f"{job['id']} isn't routed yet: run factory/bin/route {job['id']}")
+        die(f"{job['id']} isn't routed yet: run {layout.command(HOME, 'bin/route')} {job['id']}")
     elif role in AGENT_ROLES:
         setting = job["agents"][role]
     elif role.removeprefix("reviewer-") in job["agents"]["reviewers"] and role.startswith("reviewer-"):

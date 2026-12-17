@@ -28,6 +28,18 @@ def repo_of(home):
     return repo
 
 
+def command(home, args):
+    """A factory command as a user on this machine runs it, e.g. command(HOME, "bin/job resume"): absolute in a
+    HOME install (the repo has no factory/), relative to the repo in a legacy one."""
+    return f"{Path(home) / 'factory'}/{args}" if is_home(home) else f"factory/{args}"
+
+
+def shared_command(home, args):
+    """The same, for text others read (issue and PR comments): a path on this machine would mean nothing to
+    them, so a HOME install names the command relative to the factory home."""
+    return f"`factory/{args}` in the factory home" if is_home(home) else f"`factory/{args}`"
+
+
 def worktrees_of(home):
     home = Path(home)
     return home / "worktrees" if is_home(home) else home / ".worktrees"

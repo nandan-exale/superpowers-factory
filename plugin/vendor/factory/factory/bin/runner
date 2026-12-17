@@ -756,7 +756,7 @@ def systemctl(*args):
 def require_scheduler():
     name = platform_name()
     if name not in ("Darwin", "Linux"):
-        die(f"no scheduler for {name}; run `factory/bin/runner tick` from your own scheduler")
+        die(f"no scheduler for {name}; run `{layout.command(HOME, 'bin/runner tick')}` from your own scheduler")
     return name
 
 
