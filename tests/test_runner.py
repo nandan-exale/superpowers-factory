@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from installed_project import VENDOR, InstalledProject, git, load_script
+from installed_project import VENDOR, InstalledProject, git, installed_script, load_script
 
 FAKE_ORCHESTRATE = """#!{python}
 import json, os, signal, sys, time
@@ -736,7 +736,7 @@ class MissingToolTest(RunnerCase):
 class LabelTest(RunnerCase):
     def modules(self, path):
         runner = load_script("runner_label", VENDOR / "factory/bin/runner")
-        doctor = load_script("doctor_label", VENDOR / "factory/bin/doctor")
+        doctor = installed_script(self, "doctor", "doctor_label")
         runner.REPO = doctor.REPO = Path(path)
         return runner, doctor
 

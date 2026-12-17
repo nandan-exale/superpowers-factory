@@ -1,11 +1,13 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-from installed_project import LABELS, VENDOR, InstalledProject, load_script
+from installed_project import LABELS, VENDOR, InstalledProject, installed_script
 
 CHECK_NAMES = ("config", "runtime", "agents", "files", "gitignore", "stop-hook", "claude-md", "agents-md", "labels", "paused",
                "runner")
@@ -438,7 +440,7 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("PASS agents-md\n", res.stdout)
 
     def test_agents_md_of_this_repo_names_no_missing_path(self):
-        doctor = load_script("doctor_agents_md", VENDOR / "factory" / "bin" / "doctor")
+        doctor = installed_script(self, "doctor", "doctor_agents_md")
         doctor.REPO = VENDOR.parents[2]
         self.assertEqual(doctor.check_agents_md(), [])
 
@@ -512,3 +514,50 @@ class DoctorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _to_home(p, tmp):
+    home = Path(tmp) / "home"
+    home.mkdir()
+    shutil.move(str(p.root / "factory"), str(home / "factory"))
+    (home / "repo.json").write_text(json.dumps({"repo": str(p.root)}))
+    return home
+
+
+class DoctorHomeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.p = InstalledProject(self.tmp)
+        self.home = _to_home(self.p, self.tmp)
+
+    def doctor(self, *args):
+        return subprocess.run([sys.executable, str(self.home / "factory/bin/doctor"), "--fast", *args],
+                              capture_output=True, text=True, cwd=self.p.root, env=self.p.env())
+
+    def test_home_install_needs_no_skill_gitignore_or_settings_hook(self):
+        out = self.doctor().stdout
+        for needle in (".claude/skills/factory/SKILL.md missing", "factory/jobs/", "no Stop hook in .claude/settings.json"):
+            self.assertNotIn(needle, out)
+
+    def test_ci_workflow_drift_from_checks_sh_is_a_warning(self):
+        (self.home / "factory/checks.sh").write_text("#!/usr/bin/env bash\nset -e\npython3 -m unittest\n")
+        wf = self.p.root / ".github/workflows/factory-checks.yml"
+        wf.parent.mkdir(parents=True)
+        wf.write_text("jobs:\n  checks:\n    steps:\n      - run: npm test\n")
+        out = self.doctor().stdout
+        self.assertIn("WARN", out)
+        self.assertIn("factory-checks.yml doesn't run: python3 -m unittest", out)
+
+    def test_legacy_copy_left_in_the_repo_is_a_warning(self):
+        (self.p.root / "factory/bin").mkdir(parents=True)
+        (self.p.root / "factory/bin/job").write_text("")
+        self.assertIn("an old factory/ is still in the repo; run /factory-update to finish the move",
+                      self.doctor().stdout)
+
+    def test_other_homes_whose_repo_is_gone_are_listed(self):
+        orphan = self.tmp / "gone-1234abcd"
+        orphan.mkdir()
+        (orphan / "repo.json").write_text(json.dumps({"repo": str(self.tmp / "gone")}))
+        self.assertIn(f"{orphan}: its repo {self.tmp / 'gone'} no longer exists", self.doctor().stdout)
