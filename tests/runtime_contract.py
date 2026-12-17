@@ -34,7 +34,7 @@ class RuntimeContract:
         (self.runs / "s.prompt.md").write_text("TASK PROMPT\n")
 
     def run_for(self, role="builder", access="write", resume=None):
-        return {"repo": self.repo, "job_id": "004-x", "role": role, "access": access, "model": "m1",
+        return {"repo": self.repo, "factory": self.repo / "factory", "job_id": "004-x", "role": role, "access": access, "model": "m1",
                 "effort": "high", "system_path": self.runs / "s.system.md", "prompt_path": self.runs / "s.prompt.md",
                 "settings_dir": self.runs, "stem": "s", "resume": resume,
                 "session_id": "11111111-1111-4111-8111-111111111111"}
