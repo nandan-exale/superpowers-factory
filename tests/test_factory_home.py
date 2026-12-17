@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +77,62 @@ class FactoryHomeTest(unittest.TestCase):
         res = self.cli(cwd=plain)
         self.assertEqual(res.returncode, 1)
         self.assertIn("not inside a git repository", res.stderr)
+
+    def test_a_relative_root_is_made_absolute(self):
+        with unittest.mock.patch.dict("os.environ", {"FACTORY_HOME_ROOT": "rel-homes"}):
+            here = os.getcwd()
+            self.addCleanup(os.chdir, here)
+            os.chdir(self.tmp)
+            self.assertEqual(factory_home.root(), self.tmp / "rel-homes")
+            self.assertTrue(factory_home.root().is_absolute())
+
+    def test_a_root_under_the_home_folder_is_expanded(self):
+        with unittest.mock.patch.dict("os.environ", {"FACTORY_HOME_ROOT": "~/homes", "HOME": str(self.tmp)}):
+            self.assertEqual(factory_home.root(), self.tmp / "homes")
+
+    def old_git(self, script):
+        """A git on PATH that behaves like git before 2.31 for --path-format, and like the real git otherwise."""
+        fakebin = self.tmp / "oldgit"
+        fakebin.mkdir()
+        real = shutil.which("git")
+        (fakebin / "git").write_text(
+            f"#!{sys.executable}\nimport os, subprocess, sys\nargs = sys.argv[1:]\n{script}\n"
+            f"sys.exit(subprocess.run([{real!r}, *args]).returncode)\n")
+        (fakebin / "git").chmod(0o755)
+        path = os.pathsep.join((str(fakebin), os.environ.get("PATH", "")))
+        patch = unittest.mock.patch.dict("os.environ", {"PATH": path})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_git_that_echoes_an_unknown_path_format_flag(self):
+        # rev-parse before 2.31 prints an option it doesn't know and goes on.
+        self.old_git('if "--path-format=absolute" in args:\n'
+                     '    print("--path-format=absolute", flush=True)\n'
+                     '    args.remove("--path-format=absolute")')
+        sub = self.repo / "sub"
+        sub.mkdir()
+        self.assertEqual(factory_home.main_checkout(sub), self.repo)
+        wt = self.tmp / "wt"
+        git(self.repo, "worktree", "add", "-q", str(wt))
+        self.assertEqual(factory_home.main_checkout(wt), self.repo)
+
+    def test_git_that_refuses_the_path_format_flag(self):
+        self.old_git('if "--path-format=absolute" in args:\n'
+                     '    sys.exit("fatal: unknown option --path-format=absolute")')
+        sub = self.repo / "sub"
+        sub.mkdir()
+        self.assertEqual(factory_home.main_checkout(sub), self.repo)
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        with self.assertRaises(factory_home.NotARepo):
+            factory_home.main_checkout(plain)
+
+    def test_separate_git_dir_from_its_main_checkout(self):
+        main = self.tmp / "sep"
+        git(self.tmp, "init", "-q", "--separate-git-dir", str(self.tmp / "store.git"), str(main))
+        sub = main / "sub"
+        sub.mkdir()
+        self.assertEqual(factory_home.main_checkout(sub), main)
 
 
 if __name__ == "__main__":
