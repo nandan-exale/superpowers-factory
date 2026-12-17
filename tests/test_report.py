@@ -88,7 +88,7 @@ class ReportDataTest(ReportCase):
         self.add_job("002-b", "needs-human", 5, 4, files={"decision.md": ESCALATED})
         self.add_job("003-c", "needs-info", 5, 4, files={"review.html": "<html>"})
         pages = {a["id"]: a["review_page"] for a in self.report()["attention"]}
-        self.assertEqual(pages, {"001-a": "factory/jobs/001-a/review.html", "002-b": None, "003-c": None})
+        self.assertEqual(pages, {"001-a": "jobs/001-a/review.html", "002-b": None, "003-c": None})
 
     def test_escalations_group_by_normalised_why(self):
         self.add_job("001-a", "needs-human", 5, 4, files={"decision.md": ESCALATED})
@@ -133,7 +133,7 @@ class ReportCommandTest(ReportCase):
         self.add_job("002-b", "needs-human", 5, 4, files={"decision.md": ESCALATED})
         rows = [line for line in self.run_cmd().splitlines() if line.startswith("- #")]
         self.assertTrue(rows[0].endswith(": The branch conflicts with main in 3 files. · review page: "
-                                         "factory/jobs/001-a/review.html"), rows)
+                                         "jobs/001-a/review.html"), rows)
         self.assertNotIn("review page", rows[1])
         self.assertEqual(self.run_cmd().splitlines()[0], "Needs you: #1 (needs-human, 4h), #2 (needs-human, 4h)")
 

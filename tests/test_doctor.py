@@ -66,6 +66,12 @@ class DoctorCase(unittest.TestCase):
 
 
 class DoctorTest(DoctorCase):
+    def test_agents_md_resolves_factory_paths_in_the_home(self):
+        res = self.agents_md("`factory/bin/job` `factory/checks.sh --fast` `factory/bin/nope`\n")
+        self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*factory/bin/nope")
+        self.assertNotRegex(res.stdout, r"(?m)^WARN agents-md: .*factory/bin/job")
+        self.assertNotRegex(res.stdout, r"(?m)^WARN agents-md: .*checks\.sh")
+
     def test_invalid_budget_fails(self):
         def change(text):
             cfg = json.loads(text)

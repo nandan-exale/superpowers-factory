@@ -60,6 +60,12 @@ class StopHookTest(unittest.TestCase):
         self.assertEqual(self.p.checks_runs(), 0)  # it ran in `other`, not in the main checkout
         self.assertTrue((other / ".git" / "checks-runs").is_file())
 
+    def test_malformed_repo_argument_fails_loudly(self):
+        for args in (["--repo"], ["--repo", str(self.tmp / "missing")], ["--repo", str(self.p.root), "extra"], ["--bogus"]):
+            res = self.p.run("stop-hook", *args, stdin="{}")
+            self.assertEqual(res.returncode, 1, (args, res.stderr))
+            self.assertIn("usage: stop-hook [--repo <dir>]", res.stderr)
+
     def test_untracked_file_changes_key(self):
         self.edit()
         self.hook()
