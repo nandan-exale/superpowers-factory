@@ -19,11 +19,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "factory" / "lib"))
+HOME = Path(__file__).resolve().parents[2]
+FACTORY = HOME / "factory"
+sys.path.insert(0, str(FACTORY / "lib"))
 sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the checkout dirty
 
+import layout  # noqa: E402
 import runtimes  # noqa: E402
+
+REPO = layout.repo_of(HOME)
+IS_HOME = layout.is_home(HOME)
 
 AGENTS = ("intake", "spec-writer", "builder", "reviewer-code",
           "reviewer-security", "reviewer-ux", "reviewer-ui", "approver", "learner", "advisor")
@@ -66,7 +71,7 @@ def model_entries(cfg):
 
 
 def check_config():
-    cfg = json.loads((REPO / "factory" / "config.json").read_text(encoding="utf-8"))
+    cfg = json.loads((FACTORY / "config.json").read_text(encoding="utf-8"))
     problems = []
     used = set()
     for where, entry in model_entries(cfg):
@@ -166,7 +171,7 @@ def check_config():
 
 
 def load_config():
-    return json.loads((REPO / "factory" / "config.json").read_text(encoding="utf-8"))
+    return json.loads((FACTORY / "config.json").read_text(encoding="utf-8"))
 
 
 def runtime_name(cfg):
@@ -215,7 +220,7 @@ def check_agents():
     problems = []
     for name in AGENTS:
         rel = f"factory/agents/{name}.md"
-        path = REPO / rel
+        path = HOME / rel
         if not path.is_file():
             problems.append(fail(f"{rel} missing"))
             continue
@@ -237,12 +242,12 @@ def check_agents():
 
 def check_files():
     problems = []
-    if not (REPO / ".claude/skills/factory/SKILL.md").is_file():
+    if not IS_HOME and not (REPO / ".claude/skills/factory/SKILL.md").is_file():
         problems.append(fail(".claude/skills/factory/SKILL.md missing"))
-    if not (REPO / "factory" / "manifest.json").is_file():
+    if not (FACTORY / "manifest.json").is_file():
         problems.append(fail("factory/manifest.json missing; run /factory-update to write it"))
     for rel in EXECUTABLES:
-        path = REPO / rel
+        path = HOME / rel
         if not path.is_file():
             problems.append(fail(f"{rel} missing"))
         elif not os.access(path, os.X_OK):
@@ -251,6 +256,8 @@ def check_files():
 
 
 def check_gitignore():
+    if IS_HOME:
+        return []
     problems = []
     for directory in ("factory/jobs/", ".worktrees/"):
         res = subprocess.run(["git", "check-ignore", "-q", f"{directory}x"], cwd=REPO,
@@ -263,6 +270,8 @@ def check_gitignore():
 
 
 def check_stop_hook():
+    if IS_HOME:
+        return []  # the plugin's own Stop hook runs it
     if runtime_name(load_config()) != "claude":
         return []  # other agents don't run Claude Code's hooks; the gate runs checks.sh for every runtime
     path = REPO / ".claude" / "settings.json"
@@ -353,7 +362,7 @@ def check_labels():
 
 
 def check_paused():
-    path = REPO / "factory" / "jobs" / "paused.json"
+    path = FACTORY / "jobs" / "paused.json"
     if not path.exists():
         return []
     try:
@@ -461,7 +470,7 @@ def ci_state_checks():
 def check_runner():
     problems = []
     rel = "factory/runner-settings.json"
-    path = REPO / rel
+    path = HOME / rel
     if not path.is_file():
         return [fail(f"{rel} missing")]
     settings = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -502,12 +511,45 @@ def check_checks():
     # Checks run project code, so they never see any agent CLI's credentials.
     secrets = runtimes.credential_vars(load_config())
     env = {k: v for k, v in os.environ.items() if k not in secrets}
-    res = subprocess.run(["bash", str(REPO / "factory" / "checks.sh")], cwd=REPO,
+    res = subprocess.run(["bash", str(FACTORY / "checks.sh")], cwd=REPO,
                          capture_output=True, text=True, env=env)
     if res.returncode == 0:
         return []
     tail = (res.stdout + res.stderr).splitlines()[-CHECKS_TAIL:]
     return [fail(f"factory/checks.sh exited {res.returncode}; last lines:")] + [fail(line) for line in tail]
+
+
+def check_legacy_copy():
+    if IS_HOME and (REPO / "factory" / "bin" / "job").exists():
+        return [warn("an old factory/ is still in the repo; run /factory-update to finish the move")]
+    return []
+
+
+def check_ci_drift():
+    """Each command line in checks.sh must appear in factory-checks.yml, which CI runs instead of checks.sh."""
+    workflow = REPO / ".github" / "workflows" / "factory-checks.yml"
+    if not IS_HOME or not workflow.is_file() or not (FACTORY / "checks.sh").is_file():
+        return []
+    text = workflow.read_text(encoding="utf-8", errors="replace")
+    commands = [line.strip() for line in (FACTORY / "checks.sh").read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith(("#", "set ")) and not line.startswith("#!")]
+    return [warn(f"factory-checks.yml doesn't run: {c}") for c in commands if c not in text]
+
+
+def check_orphan_homes():
+    if not IS_HOME:
+        return []
+    problems = []
+    for other in sorted(HOME.parent.iterdir()):
+        if other == HOME or not (other / "repo.json").is_file():
+            continue
+        try:
+            repo = Path(json.loads((other / "repo.json").read_text(encoding="utf-8"))["repo"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not (repo / ".git").exists():
+            problems.append(warn(f"{other}: its repo {repo} no longer exists; delete the folder or reinstall there"))
+    return problems
 
 
 CHECKS = [
@@ -521,6 +563,9 @@ CHECKS = [
     ("agents-md", check_agents_md),
     ("labels", check_labels),
     ("paused", check_paused),
+    ("legacy-copy", check_legacy_copy),
+    ("ci-drift", check_ci_drift),
+    ("orphan-homes", check_orphan_homes),
     ("runner", check_runner),
     ("checks", check_checks),
 ]
