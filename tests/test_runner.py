@@ -458,7 +458,8 @@ class SecurityTest(RunnerCase):
     def test_settings_deny_edits_to_git_and_the_runner_s_own_files(self):
         deny = self.settings()["permissions"]["deny"]
         for tool in ("Edit", "Write"):
-            for path in ("./.git/**", "./factory/bin/**", "./factory/runner-settings.json",
+            for path in ("./.git/**", "./factory/bin/**", "./factory/lib/**", "./factory/agents/**",
+                         "./factory/jobs/*/job.json", "./factory/runner-settings.json",
                          "./factory/config.json", "./factory/checks.sh", "./.claude/**",
                          "~/.ssh/**", "~/.claude/**", "~/Library/LaunchAgents/**",
                          "~/.config/systemd/user/**", "~/.config/factory/**"):

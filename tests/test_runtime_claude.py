@@ -124,6 +124,10 @@ class BuildTest(unittest.TestCase):
             deny, allow = data["permissions"]["deny"], data["permissions"]["allow"]
             self.assertIn(f"Edit(/{home}/factory/bin/**)", deny)
             self.assertIn(f"Write(/{home}/factory/checks.sh)", deny)
+            # The home's shared code and job records are the factory's, not an agent's to change.
+            for path in ("factory/lib/**", "factory/agents/**", "factory/jobs/*/job.json"):
+                for tool in ("Edit", "Write"):
+                    self.assertIn(f"{tool}(/{home}/{path})", deny)
             self.assertIn(f"Bash({home}/factory/bin/job *)", allow)
             self.assertIn(f"Bash(bash {home}/factory/checks.sh)", allow)
             self.assertFalse([r for r in deny + allow if "./factory/" in r or "(factory/" in r])
