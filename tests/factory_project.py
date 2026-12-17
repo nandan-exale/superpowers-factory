@@ -5,6 +5,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -55,7 +56,7 @@ def plan_body(commit, spec=SPEC_PATH, plan=PLAN_PATH, risk="medium", surfaces="[
 
 
 class FactoryProject:
-    def __init__(self, root):
+    def __init__(self, root, home=False):
         root = Path(root).resolve()
         self.origin = root / "origin.git"
         self.repo = root / "project"
@@ -68,6 +69,18 @@ class FactoryProject:
         self.gh_calls = []
         self.issue = None
         self.rejections = []
+        self.home = self.repo
+        if home:
+            # Move the install out of the repo, as /factory-install now leaves it.
+            self.home = root / "home"
+            self.home.mkdir()
+            shutil.move(str(self.repo / "factory"), str(self.home / "factory"))
+            (self.home / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
+            git(self.repo, "rm", "-rq", "--cached", "factory")
+            git(self.repo, "commit", "-qm", "move factory out")
+            git(self.repo, "push", "-q", "origin", "main")
+            self.sha = git(self.repo, "rev-parse", "HEAD")
+        self.factory = self.home / "factory"
 
     def _build(self, root):
         """The ~10 git calls a project costs; done once per process, then copied."""
@@ -111,7 +124,7 @@ class FactoryProject:
 
     def load_job(self):
         """Import this project's bin/job as a module with gh faked out."""
-        path = self.repo / "factory" / "bin" / "job"
+        path = self.factory / "bin" / "job"
         loader = importlib.machinery.SourceFileLoader(f"factory_job_{id(self)}", str(path))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         mod = importlib.util.module_from_spec(spec)
