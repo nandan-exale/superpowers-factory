@@ -20,24 +20,24 @@ class JobHomeLayoutTest(unittest.TestCase):
         return mod, job_id, path
 
     def test_home_install_reads_repo_from_repo_json(self):
-        p = FactoryProject(self.tmp, home=True)
+        p = FactoryProject(self.tmp)
         mod = p.load_job()
         self.assertEqual(mod.REPO, p.repo)
         self.assertEqual(mod.FACTORY, p.home / "factory")
         self.assertEqual(mod.WORKTREES, p.home / "worktrees")
 
     def test_new_job_worktree_is_under_home(self):
-        p = FactoryProject(self.tmp, home=True)
+        p = FactoryProject(self.tmp)
         _, job_id, path = self.make_job(p)
         self.assertEqual(Path(json.loads(path.read_text())["worktree"]), p.home / "worktrees" / job_id)
 
     def test_legacy_install_keeps_dot_worktrees(self):
-        p = FactoryProject(self.tmp)
+        p = FactoryProject(self.tmp, home=False)
         _, job_id, path = self.make_job(p)
         self.assertEqual(Path(json.loads(path.read_text())["worktree"]), p.repo / ".worktrees" / job_id)
 
     def test_relocate_worktrees_points_jobs_at_home(self):
-        p = FactoryProject(self.tmp, home=True)
+        p = FactoryProject(self.tmp)
         mod, job_id, path = self.make_job(p)
         data = json.loads(path.read_text())
         data["worktree"] = str(p.repo / ".worktrees" / job_id)
@@ -46,7 +46,7 @@ class JobHomeLayoutTest(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text())["worktree"], str(p.home / "worktrees" / job_id))
 
     def test_relocate_worktrees_refuses_while_an_old_worktree_exists(self):
-        p = FactoryProject(self.tmp, home=True)
+        p = FactoryProject(self.tmp)
         mod, job_id, path = self.make_job(p)
         old = p.repo / ".worktrees" / job_id
         old.mkdir(parents=True)

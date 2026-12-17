@@ -233,7 +233,7 @@ class LoopTest(LoopCase):
 class OrchestrateScriptTest(unittest.TestCase):
     def test_usage_on_bad_arguments(self):
         with tempfile.TemporaryDirectory() as tmp:
-            script = InstalledProject(tmp).root / "factory" / "bin" / "orchestrate"
+            script = InstalledProject(tmp).factory / "bin" / "orchestrate"
             res = subprocess.run([sys.executable, str(script), "nonsense"], capture_output=True, text=True)
             self.assertEqual(res.returncode, 2)
             self.assertIn("orchestrate run", res.stderr)

@@ -20,7 +20,7 @@ class GatePlanPathsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.project = FactoryProject(tmp.name)
-        target = self.project.repo / "factory/bin/gate"
+        target = self.project.factory / "bin/gate"
         target.write_bytes(VENDOR_GATE.read_bytes())
         loader = importlib.machinery.SourceFileLoader(f"gate_{id(self)}", str(target))
         spec = importlib.util.spec_from_loader(loader.name, loader)

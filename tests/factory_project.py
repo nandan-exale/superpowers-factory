@@ -30,20 +30,20 @@ def git(cwd, *args):
     return res.stdout.strip()
 
 
-_TEMPLATE = None
+_TEMPLATES = {}
 
 
-def _template():
-    global _TEMPLATE
-    if _TEMPLATE is None:
+def _template(home):
+    if home not in _TEMPLATES:
         tmp = tempfile.TemporaryDirectory(prefix="factory-project-template-")
         atexit.register(tmp.cleanup)
         root = Path(tmp.name).resolve()
         project = FactoryProject.__new__(FactoryProject)
         project.origin, project.repo = root / "origin.git", root / "project"
+        project.home = root / "home" if home else project.repo
         project._build(root)
-        _TEMPLATE = project
-    return _TEMPLATE
+        _TEMPLATES[home] = project
+    return _TEMPLATES[home]
 
 
 def plan_body(commit, spec=SPEC_PATH, plan=PLAN_PATH, risk="medium", surfaces="[ui]"):
@@ -56,11 +56,13 @@ def plan_body(commit, spec=SPEC_PATH, plan=PLAN_PATH, risk="medium", surfaces="[
 
 
 class FactoryProject:
-    def __init__(self, root, home=False):
+    def __init__(self, root, home=True):
+        """`home=True` installs the factory in root/home, outside the repo, as /factory-install leaves it;
+        `home=False` builds the old in-repo install, where home is the repo."""
         root = Path(root).resolve()
         self.origin = root / "origin.git"
         self.repo = root / "project"
-        template = _template()
+        template = _template(home)
         shutil.copytree(template.origin, self.origin, symlinks=True)
         shutil.copytree(template.repo, self.repo, symlinks=True)
         config = self.repo / ".git" / "config"
@@ -71,15 +73,9 @@ class FactoryProject:
         self.rejections = []
         self.home = self.repo
         if home:
-            # Move the install out of the repo, as /factory-install now leaves it.
             self.home = root / "home"
-            self.home.mkdir()
-            shutil.move(str(self.repo / "factory"), str(self.home / "factory"))
+            shutil.copytree(template.home, self.home, symlinks=True)
             (self.home / "repo.json").write_text(json.dumps({"repo": str(self.repo)}))
-            git(self.repo, "rm", "-rq", "--cached", "factory")
-            git(self.repo, "commit", "-qm", "move factory out")
-            git(self.repo, "push", "-q", "origin", "main")
-            self.sha = git(self.repo, "rev-parse", "HEAD")
         self.factory = self.home / "factory"
 
     def _build(self, root):
@@ -89,13 +85,14 @@ class FactoryProject:
         git(root, "clone", "-q", str(self.origin), str(self.repo))
         git(self.repo, "config", "user.email", "test@example.com")
         git(self.repo, "config", "user.name", "Test")
-        (self.repo / "factory" / "bin").mkdir(parents=True)
+        factory = self.home / "factory"
+        (factory / "bin").mkdir(parents=True)
         for script in ("job", "route"):
-            shutil.copy(VENDOR / "factory" / "bin" / script, self.repo / "factory" / "bin" / script)
+            shutil.copy(VENDOR / "factory" / "bin" / script, factory / "bin" / script)
         # job imports the runtime adapters for their CAPS.
-        shutil.copytree(VENDOR / "factory" / "lib", self.repo / "factory" / "lib",
+        shutil.copytree(VENDOR / "factory" / "lib", factory / "lib",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy(VENDOR / "factory" / "config.json", self.repo / "factory" / "config.json")
+        shutil.copy(VENDOR / "factory" / "config.json", factory / "config.json")
         for path, text in ((SPEC_PATH, SPEC_TEXT), (PLAN_PATH, PLAN_TEXT)):
             target = self.repo / path
             target.parent.mkdir(parents=True, exist_ok=True)

@@ -29,7 +29,7 @@ class CiCase(unittest.TestCase):
         git(self.p.root, "config", "user.email", "ci@example.com")
         git(self.p.root, "config", "user.name", "ci")
         git(self.p.root, "push", "-q", "-u", "origin", "main")
-        self.runner = load_script(f"runner_ci_{id(self)}", self.p.root / "factory/bin/runner")
+        self.runner = load_script(f"runner_ci_{id(self)}", self.p.factory / "bin/runner")
         # The runner's git runs in this process too: no background gc or maintenance may outlive the test.
         env = mock.patch.dict(os.environ, clean_env(), clear=True)
         env.start()
@@ -84,7 +84,7 @@ class WorkflowTest(CiCase):
             self.out(self.runner.cmd_workflow, "latest")
 
     def set_runtime(self, name):
-        path = self.p.root / "factory/config.json"
+        path = self.p.factory / "config.json"
         cfg = json.loads(path.read_text())
         cfg["runtime"] = name
         path.write_text(json.dumps(cfg))
@@ -150,7 +150,7 @@ class StateTest(CiCase):
         return git(self.tmp, "--git-dir", str(self.origin), "ls-tree", "-r", "--name-only", "factory-state").split()
 
     def write(self, rel, text):
-        path = self.p.root / "factory/jobs" / rel
+        path = self.p.factory / "jobs" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
@@ -170,9 +170,9 @@ class StateTest(CiCase):
         self.call(self.runner.restore_state)
         self.call(self.runner.save_state)
         import shutil
-        shutil.rmtree(self.p.root / "factory/jobs")
+        shutil.rmtree(self.p.factory / "jobs")
         self.assertTrue(self.call(self.runner.restore_state))
-        self.assertEqual((self.p.root / "factory/jobs/001-a/job.json").read_text(), "{}")
+        self.assertEqual((self.p.factory / "jobs/001-a/job.json").read_text(), "{}")
         self.write("002-b/job.json", "{}")
         self.call(self.runner.save_state)
         log = self.state_log()
@@ -215,13 +215,13 @@ class StateTest(CiCase):
             info.size = 0
             tar.addfile(info, io.BytesIO(b""))
         with self.assertRaises(ValueError):
-            self.runner.extract_state(bad.read_bytes(), self.p.root / "factory/jobs")
+            self.runner.extract_state(bad.read_bytes(), self.p.factory / "jobs")
 
     def test_symlinks_are_not_saved(self):
         secret = self.tmp / "outside.txt"
         secret.write_text("not job state")
         self.write("001-a/job.json", "{}")
-        (self.p.root / "factory/jobs/001-a/link").symlink_to(secret)
+        (self.p.factory / "jobs/001-a/link").symlink_to(secret)
         self.assertEqual(self.runner.state_files(), ["001-a/job.json"])
         self.assertIsNone(self.runner.read_state_file("001-a/link"))
 
@@ -230,10 +230,10 @@ class StateTest(CiCase):
             self.write(f"001-a/{name}", name)
         self.assertTrue(self.call(self.runner.save_state))
         import shutil
-        shutil.rmtree(self.p.root / "factory/jobs")
+        shutil.rmtree(self.p.factory / "jobs")
         self.assertTrue(self.call(self.runner.restore_state))
         for name in ('a "quoted" name.md', "back\\slash.md", "new\nline.md", "caf\u00e9.md"):
-            self.assertEqual((self.p.root / "factory/jobs/001-a" / name).read_text(), name)
+            self.assertEqual((self.p.factory / "jobs/001-a" / name).read_text(), name)
 
     def plant(self, route, marker):
         """Config a session could leave in the checkout so that git run there executes `touch marker`.
@@ -330,7 +330,7 @@ class StateTest(CiCase):
         elsewhere = self.tmp / "elsewhere"
         elsewhere.mkdir()
         (elsewhere / "config").write_text("not job state")
-        (self.p.root / "factory/jobs").symlink_to(elsewhere)
+        (self.p.factory / "jobs").symlink_to(elsewhere)
         self.assertFalse(self.call(self.runner.save_state))
         self.assertEqual(git(self.tmp, "--git-dir", str(self.origin), "branch", "--list", "factory-state"), "")
 
@@ -345,7 +345,7 @@ class TickCiTest(CiCase):
         (fakebin / "gh").write_text(FAKE_GH)
         (fakebin / "gh").chmod(0o755)
         full = {**self.p.env(), "PATH": f"{fakebin}{os.pathsep}{os.environ['PATH']}", **env}
-        return subprocess.run([sys.executable, str(self.p.root / "factory/bin/runner"), "tick", "--ci"],
+        return subprocess.run([sys.executable, str(self.p.factory / "bin/runner"), "tick", "--ci"],
                               cwd=self.p.root, capture_output=True, text=True, env=full)
 
     def test_idle_ci_tick_saves_state_with_its_log(self):
@@ -358,9 +358,9 @@ class TickCiTest(CiCase):
     def test_state_is_restored_before_the_tick(self):
         self.tick(CLAUDE_CODE_OAUTH_TOKEN="tok")
         import shutil
-        shutil.rmtree(self.p.root / "factory/jobs")
+        shutil.rmtree(self.p.factory / "jobs")
         self.tick(CLAUDE_CODE_OAUTH_TOKEN="tok")
-        lines = (self.p.root / "factory/jobs/runner.log").read_text().splitlines()
+        lines = (self.p.factory / "jobs/runner.log").read_text().splitlines()
         self.assertEqual(len(lines), 2)  # the first tick's line came back from factory-state
 
     def test_token_comes_from_the_environment_and_leaves_it(self):
@@ -372,7 +372,7 @@ class TickCiTest(CiCase):
             self.assertIsNone(self.runner.ci_token("CLAUDE_CODE_OAUTH_TOKEN"))
 
     def test_codex_ci_tick_reads_its_key_and_removes_it(self):
-        path = self.p.root / "factory/config.json"
+        path = self.p.factory / "config.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), "runtime": "codex"}))
         seen = {}
 
@@ -389,16 +389,15 @@ class TickCiTest(CiCase):
         self.assertEqual(seen, {"token": "sk-test", "left": False})
 
     def test_missing_codex_secret_names_it(self):
-        path = self.p.root / "factory/config.json"
+        path = self.p.factory / "config.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), "runtime": "codex"}))
-        self.p.commit_all("codex")
         base, runner = self.runner.load_config()
         with mock.patch.object(self.runner, "chores"), mock.patch.object(self.runner, "has_work", return_value=True), \
                 mock.patch.object(self.runner, "run_orchestrate") as run_orchestrate:
             self.assertEqual(self.runner.tick_body(base, runner, ""), 1)
         run_orchestrate.assert_not_called()
         self.assertIn("OPENAI_API_KEY isn't set; add the FACTORY_CODEX_TOKEN secret",
-                      (self.p.root / "factory/jobs/runner.log").read_text())
+                      (self.p.factory / "jobs/runner.log").read_text())
 
     def test_missing_token_with_work_logs_the_secret_to_add(self):
         base, runner = self.runner.load_config()
@@ -407,7 +406,7 @@ class TickCiTest(CiCase):
             self.assertEqual(self.runner.tick_body(base, runner, ""), 1)
         run_orchestrate.assert_not_called()
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN isn't set; add the FACTORY_CLAUDE_TOKEN secret",
-                      (self.p.root / "factory/jobs/runner.log").read_text())
+                      (self.p.factory / "jobs/runner.log").read_text())
 
     def test_plain_tick_on_github_actions_still_reads_the_platform_token(self):
         base, runner = self.runner.load_config()
@@ -425,7 +424,7 @@ class TickCiTest(CiCase):
 class DoctorCiTest(CiCase):
     def setUp(self):
         super().setUp()
-        self.doctor = load_script(f"doctor_ci_{id(self)}", self.p.root / "factory/bin/doctor")
+        self.doctor = load_script(f"doctor_ci_{id(self)}", self.p.factory / "bin/doctor")
         self.doctor.CI = True
         self.answers = {}
         self.doctor.gh_api = lambda gh, path: self.answers.get(path.rsplit("/", 1)[-1])

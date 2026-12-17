@@ -21,7 +21,7 @@ class StateSplitTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, clean_env(), clear=True)
         env.start()
         self.addCleanup(env.stop)
-        self.runner = load_script(f"runner_split_{id(self)}", self.p.root / "factory/bin/runner")
+        self.runner = load_script(f"runner_split_{id(self)}", self.p.factory / "bin/runner")
         self.url = str(self.origin)
 
     def tree(self):

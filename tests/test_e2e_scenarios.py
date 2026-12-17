@@ -23,8 +23,8 @@ class ShippedScenariosTest(unittest.TestCase):
 class LearningSeedTest(unittest.TestCase):
     def test_seeded_jobs_make_job_learn_fire_and_old_learning_state_is_cleared(self):
         with tempfile.TemporaryDirectory() as tmp:
-            project = FactoryProject(tmp)
-            stale = project.repo / "factory" / "jobs" / "learning" / "state.json"
+            project = FactoryProject(tmp, home=False)  # the e2e sandbox is still an in-repo install
+            stale = project.factory / "jobs" / "learning" / "state.json"
             stale.parent.mkdir(parents=True)
             stale.write_text(json.dumps({"convention": {"filed": "2099-01-01T00:00:00Z"}}))
             setup = REPO / "tests" / "e2e" / "learning" / "setup.py"

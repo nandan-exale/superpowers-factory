@@ -22,11 +22,13 @@ DENY_NOTE = ("runner-settings.json's deny rules (secret files, force pushes) bin
              "{name} agents aren't held to them")
 
 
-class DoctorTest(unittest.TestCase):
+class DoctorCase(unittest.TestCase):
+    LEGACY = False
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.p = InstalledProject(tmp.name)
+        self.p = InstalledProject(tmp.name, legacy=self.LEGACY)
         self.fake_cli("claude", "2.1.300 (Claude Code)")
 
     def fake_cli(self, binary, version):
@@ -55,9 +57,15 @@ class DoctorTest(unittest.TestCase):
         self.assertIn(needle, res.stdout)
 
     def edit(self, rel, change):
-        path = self.p.root / rel
+        path = self.p.home / rel
         path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
 
+    def agents_md(self, text):
+        self.p.write("AGENTS.md", text)
+        return self.doctor("--fast")
+
+
+class DoctorTest(DoctorCase):
     def test_invalid_budget_fails(self):
         def change(text):
             cfg = json.loads(text)
@@ -67,7 +75,7 @@ class DoctorTest(unittest.TestCase):
         self.assertFails("config", "budgets.daily_usd must be a positive number or null")
 
     def test_missing_manifest_fails(self):
-        (self.p.root / "factory/manifest.json").unlink()
+        (self.p.factory / "manifest.json").unlink()
         self.assertFails("files", "factory/manifest.json missing")
 
     def test_missing_budgets_fails(self):
@@ -83,7 +91,7 @@ class DoctorTest(unittest.TestCase):
         self.assertFails("labels", "label 'factory:learning' missing")
 
     def test_missing_learner_agent_fails(self):
-        (self.p.root / "factory/agents/learner.md").unlink()
+        (self.p.factory / "agents/learner.md").unlink()
         self.assertFails("agents", "factory/agents/learner.md missing")
 
     def test_bad_learning_config_fails(self):
@@ -201,14 +209,14 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("label 'factory:risk-ok' missing", res.stdout)
 
     def test_paused_is_a_warning_with_the_reason(self):
-        self.p.write("factory/jobs/paused.json", json.dumps({"reason": "main is red", "time": "t"}))
+        self.p.write_home("factory/jobs/paused.json", json.dumps({"reason": "main is red", "time": "t"}))
         self.assertIn("WARN paused: main is red", self.p.run("doctor", "--fast").stdout)
 
     def test_bad_safety_config_fails(self):
-        cfg = json.loads((self.p.root / "factory/config.json").read_text())
+        cfg = json.loads((self.p.factory / "config.json").read_text())
         cfg.update(watch={"enabled": 1, "max_minutes": 0, "ignore_workflows": "x"}, risky_paths="x",
                    secret_scan={"allow": [1]})
-        self.p.write("factory/config.json", json.dumps(cfg))
+        self.p.write_home("factory/config.json", json.dumps(cfg))
         out = self.p.run("doctor", "--fast").stdout
         for text in ("watch.enabled", "watch.max_minutes", "watch.ignore_workflows", "risky_paths",
                      "secret_scan.allow"):
@@ -241,7 +249,7 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("PASS config", self.doctor("--fast").stdout)
 
     def runner_settings(self, change):
-        path = self.p.root / "factory/runner-settings.json"
+        path = self.p.factory / "runner-settings.json"
         data = json.loads(path.read_text())
         change(data)
         path.write_text(json.dumps(data))
@@ -357,20 +365,12 @@ class DoctorTest(unittest.TestCase):
         self.assertFails("agents", "factory/agents/reviewer-code.md: access must be read or write")
 
     def test_missing_agent_fails(self):
-        (self.p.root / "factory/agents/reviewer-ui.md").unlink()
+        (self.p.factory / "agents/reviewer-ui.md").unlink()
         self.assertFails("agents", "factory/agents/reviewer-ui.md missing")
 
     def test_non_executable_script_fails(self):
-        (self.p.root / "factory/bin/route").chmod(0o644)
+        (self.p.factory / "bin/route").chmod(0o644)
         self.assertFails("files", "factory/bin/route is not executable")
-
-    def test_missing_gitignore_entry_fails(self):
-        self.p.write(".gitignore", "/factory/jobs/\n")
-        self.assertFails("gitignore", ".worktrees/ is not gitignored")
-
-    def test_missing_stop_hook_fails(self):
-        self.p.write(".claude/settings.json", "{}\n")
-        self.assertFails("stop-hook", "no Stop hook in .claude/settings.json runs factory/bin/stop-hook")
 
     def test_claude_md_without_import_fails(self):
         self.p.write("CLAUDE.md", "# Claude\n")
@@ -382,18 +382,10 @@ class DoctorTest(unittest.TestCase):
         res = self.doctor("--fast")
         self.assertEqual(res.returncode, 0, res.stdout)
 
-    def agents_md(self, text):
-        self.p.write("AGENTS.md", text)
-        return self.doctor("--fast")
-
     def test_agents_md_warns_about_missing_path(self):
         res = self.agents_md("See `docs/missing.md`.\n")
         self.assertEqual(res.returncode, 0, res.stdout)
         self.assertRegex(res.stdout, r"(?m)^WARN agents-md: .*docs/missing\.md")
-
-    def test_agents_md_existing_paths_pass(self):
-        res = self.agents_md("`factory/bin/job` `factory/` `factory/checks.sh --fast`\n")
-        self.assertIn("PASS agents-md\n", res.stdout)
 
     def test_agents_md_checks_only_the_path_a_command_starts_with(self):
         res = self.agents_md("`scripts/nope --fast`\n")
@@ -429,10 +421,6 @@ class DoctorTest(unittest.TestCase):
         res = self.doctor("--fast")
         self.assertIn("PASS agents-md\n", res.stdout)
 
-    def test_agents_md_skips_missing_gitignored_paths(self):
-        res = self.agents_md("`factory/jobs/` and `.worktrees/`\n")
-        self.assertIn("PASS agents-md\n", res.stdout)
-
     def test_agents_md_skips_missing_gitignored_paths_starting_with_dash(self):
         with open(self.p.root / ".gitignore", "a") as f:
             f.write("-x/\n")
@@ -450,13 +438,6 @@ class DoctorTest(unittest.TestCase):
         res = self.doctor("--fast")
         self.assertEqual(res.returncode, 0, res.stdout)
         self.assertIn("PASS claude-md\n", res.stdout)
-
-    def test_bom_in_settings_and_claude_md_is_ok(self):
-        for rel in (".claude/settings.json", "CLAUDE.md"):
-            path = self.p.root / rel
-            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-        res = self.doctor("--fast")
-        self.assertEqual(res.returncode, 0, res.stdout)
 
     def test_missing_label_fails(self):
         self.p.set_labels([name for name in LABELS if name != "factory:planned"])
@@ -477,24 +458,24 @@ class DoctorTest(unittest.TestCase):
         self.assertFails("labels", "label 'factory:digest' missing")
 
     def test_bad_digest_config_fails(self):
-        cfg = json.loads((self.p.root / "factory/config.json").read_text())
+        cfg = json.loads((self.p.factory / "config.json").read_text())
         cfg["digest"] = {"enabled": "yes", "hour": 24, "days": 0}
-        self.p.write("factory/config.json", json.dumps(cfg))
+        self.p.write_home("factory/config.json", json.dumps(cfg))
         res = self.p.run("doctor", "--fast")
         for text in ("digest.enabled must be true or false", "digest.hour must be an integer from 0 to 23",
                      "digest.days must be a positive integer"):
             self.assertIn(text, res.stdout)
 
     def test_missing_digest_config_is_fine(self):
-        cfg = json.loads((self.p.root / "factory/config.json").read_text())
+        cfg = json.loads((self.p.factory / "config.json").read_text())
         cfg.pop("digest")
-        self.p.write("factory/config.json", json.dumps(cfg))
+        self.p.write_home("factory/config.json", json.dumps(cfg))
         self.assertNotIn("digest", self.p.run("doctor", "--fast").stdout)
 
     def set_notify(self, notify):
-        cfg = json.loads((self.p.root / "factory/config.json").read_text())
+        cfg = json.loads((self.p.factory / "config.json").read_text())
         cfg["notify"] = notify
-        self.p.write("factory/config.json", json.dumps(cfg))
+        self.p.write_home("factory/config.json", json.dumps(cfg))
 
     def test_bad_notify_config_fails(self):
         for notify in ({"command": "osascript"}, {"command": []}, {"command": ["say", 1]}, "say"):
@@ -511,17 +492,32 @@ class DoctorTest(unittest.TestCase):
         self.set_notify({"command": [sys.executable, "-c", "pass"]})
         self.assertNotIn("notify", self.p.run("doctor", "--fast").stdout)
 
+class DoctorLegacyTest(DoctorCase):
+    """An in-repo install: the gitignore and Stop hook it needs in the repo."""
+    LEGACY = True
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_bom_in_settings_and_claude_md_is_ok(self):
+        for rel in (".claude/settings.json", "CLAUDE.md"):
+            path = self.p.root / rel
+            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        res = self.doctor("--fast")
+        self.assertEqual(res.returncode, 0, res.stdout)
 
+    def test_agents_md_existing_paths_pass(self):
+        res = self.agents_md("`factory/bin/job` `factory/` `factory/checks.sh --fast`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
 
-def _to_home(p, tmp):
-    home = Path(tmp) / "home"
-    home.mkdir()
-    shutil.move(str(p.root / "factory"), str(home / "factory"))
-    (home / "repo.json").write_text(json.dumps({"repo": str(p.root)}))
-    return home
+    def test_agents_md_skips_missing_gitignored_paths(self):
+        res = self.agents_md("`factory/jobs/` and `.worktrees/`\n")
+        self.assertIn("PASS agents-md\n", res.stdout)
+
+    def test_missing_gitignore_entry_fails(self):
+        self.p.write(".gitignore", "/factory/jobs/\n")
+        self.assertFails("gitignore", ".worktrees/ is not gitignored")
+
+    def test_missing_stop_hook_fails(self):
+        self.p.write(".claude/settings.json", "{}\n")
+        self.assertFails("stop-hook", "no Stop hook in .claude/settings.json runs factory/bin/stop-hook")
 
 
 class DoctorHomeTest(unittest.TestCase):
@@ -530,7 +526,7 @@ class DoctorHomeTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
         self.p = InstalledProject(self.tmp)
-        self.home = _to_home(self.p, self.tmp)
+        self.home = self.p.home
 
     def doctor(self, *args):
         return subprocess.run([sys.executable, str(self.home / "factory/bin/doctor"), "--fast", *args],
@@ -561,3 +557,7 @@ class DoctorHomeTest(unittest.TestCase):
         orphan.mkdir()
         (orphan / "repo.json").write_text(json.dumps({"repo": str(self.tmp / "gone")}))
         self.assertIn(f"{orphan}: its repo {self.tmp / 'gone'} no longer exists", self.doctor().stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

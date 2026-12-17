@@ -56,8 +56,9 @@ class EnsureWorktreeTest(unittest.TestCase):
 
     def test_git_failure_sends_the_job_to_needs_human(self):
         self.set_stage("build")
-        shutil.rmtree(self.project.repo / ".worktrees", ignore_errors=True)
-        (self.project.repo / ".worktrees").write_text("a file where the worktrees directory should be")
+        worktrees = self.project.home / "worktrees"
+        shutil.rmtree(worktrees, ignore_errors=True)
+        worktrees.write_text("a file where the worktrees directory should be")
         out = self.ensure()
         self.assertIn("needs-human", out)
         self.assertEqual(json.loads((self.job.job_dir(self.id) / "job.json").read_text())["stage"], "needs-human")

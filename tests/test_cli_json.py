@@ -102,7 +102,7 @@ class UsageTest(unittest.TestCase):
         # job finds its repo from its install, so it runs from a built project, not the vendor folder.
         self.project_bin = FactoryProject(tmp.name).factory / "bin"
         # So do gate and orchestrate.
-        self.installed_bin = InstalledProject(Path(tmp.name) / "installed").root / "factory" / "bin"
+        self.installed_bin = InstalledProject(Path(tmp.name) / "installed").factory / "bin"
 
     def run_script(self, script, *args):
         bin_dir = self.project_bin if script == "job" else self.installed_bin

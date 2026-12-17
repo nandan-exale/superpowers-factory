@@ -26,7 +26,7 @@ class KnownHashTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.p = InstalledProject(tmp.name)  # creates <tmp>/project
+        self.p = InstalledProject(tmp.name, legacy=True)  # creates <tmp>/project
         (self.p.root / ff.MANIFEST).unlink()
         known = self.tmp / "known.json"
         known.write_text(json.dumps({GATE: [hashlib.sha256(OLD.encode()).hexdigest()]}))

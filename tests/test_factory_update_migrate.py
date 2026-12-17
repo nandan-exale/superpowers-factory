@@ -27,7 +27,7 @@ class MigrateOldConfigTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.p = InstalledProject(tmp.name)
+        self.p = InstalledProject(tmp.name, legacy=True)
         shutil.copy2(OLD_CONFIG, self.p.root / "factory/config.json")
 
     def plan(self, *args):
@@ -152,7 +152,7 @@ class SettledFilesTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.p = InstalledProject(tmp.name)
+        self.p = InstalledProject(tmp.name, legacy=True)
 
     def plan(self, *args):
         res = subprocess.run([sys.executable, str(PLAN), str(self.p.root), *args],
@@ -194,7 +194,7 @@ class ResolvedCountTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.p = InstalledProject(tmp.name)
+        self.p = InstalledProject(tmp.name, legacy=True)
         (self.p.root / ff.MANIFEST).unlink()  # an install the manifest doesn't know about
         self.files = ["factory/bin/gate", "factory/bin/route", "factory/bin/doctor", "factory/bin/runner"]
         for rel in self.files:
@@ -233,7 +233,7 @@ class PendingCountTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.p = InstalledProject(tmp.name)
+        self.p = InstalledProject(tmp.name, legacy=True)
 
     def plan(self, *args):
         return subprocess.run([sys.executable, str(PLAN), str(self.p.root), *args],

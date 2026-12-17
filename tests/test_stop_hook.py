@@ -68,8 +68,8 @@ class StopHookTest(unittest.TestCase):
         self.assertEqual(self.p.checks_runs(), 2)
 
     def test_ignored_job_state_does_not_count(self):
-        self.p.write("factory/jobs/001-x/job.json", "{}\n")
-        self.p.write(".worktrees/001-x/file.txt", "x\n")
+        self.p.write_home("factory/jobs/001-x/job.json", "{}\n")
+        self.p.write_home("worktrees/001-x/file.txt", "x\n")
         res = self.hook()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.p.checks_runs(), 0)
@@ -110,7 +110,8 @@ class StopHookTest(unittest.TestCase):
             self.assertNotIn(name, seen)
 
     def test_missing_checks_does_not_block(self):
-        (self.p.root / "factory" / "checks.sh").unlink()
+        (self.p.factory / "checks.sh").unlink()
+        self.edit()
         res = self.hook()
         self.assertEqual(res.returncode, 0)
         self.assertIn("factory/checks.sh not found", res.stderr)

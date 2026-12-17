@@ -49,7 +49,8 @@ class HandoffCheckTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.project = FactoryProject(self.tmp / "proj")
+        # The plugin tool reads factory/ in the repo until it learns about HOME.
+        self.project = FactoryProject(self.tmp / "proj", home=False)
         self.repo = self.project.repo
         bindir = self.tmp / "fakebin"
         bindir.mkdir()

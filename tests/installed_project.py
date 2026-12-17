@@ -22,8 +22,9 @@ from factory_files import AGENTS, LIB  # noqa: E402
 sys.path.insert(0, str(VENDOR / "factory" / "lib"))
 import runtimes  # noqa: E402,F401
 
+# The launcher skill a legacy (in-repo) install also had, while the vendor still ships it.
+LEGACY_SKILL = ".claude/skills/factory/SKILL.md"
 COPIED = (
-    ".claude/skills/factory/SKILL.md",
     *(f"factory/agents/{name}.md" for name in AGENTS),
     *LIB,
     "factory/bin/orchestrate",
@@ -100,7 +101,7 @@ def installed_script(case, script, name):
     can't load from the vendor folder."""
     tmp = tempfile.TemporaryDirectory()
     case.addCleanup(tmp.cleanup)
-    return load_script(name, InstalledProject(tmp.name).root / "factory" / "bin" / script)
+    return load_script(name, InstalledProject(tmp.name).factory / "bin" / script)
 
 
 def load_script(name, path):
@@ -136,47 +137,63 @@ def git(cwd, *args):
 _TEMPLATES = {}
 
 
-def _template(commit):
-    """A built project to copy: nothing in it names its own path, so a copy works anywhere."""
-    if commit not in _TEMPLATES:
+def _write(path, text, executable=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    if executable:
+        path.chmod(0o755)
+
+
+def _template(key):
+    """A built project to copy: nothing in it names its own path (repo.json is written after the copy),
+    so a copy works anywhere. `key` is (commit, legacy)."""
+    if key not in _TEMPLATES:
         tmp = tempfile.TemporaryDirectory(prefix="installed-project-template-")
         atexit.register(tmp.cleanup)
         root = Path(tmp.name).resolve()
         project = InstalledProject.__new__(InstalledProject)
-        project._paths(root)
-        project._build(commit)
-        _TEMPLATES[commit] = root
-    return _TEMPLATES[commit]
+        project._paths(root, legacy=key[1])
+        project._build(*key)
+        _TEMPLATES[key] = root
+    return _TEMPLATES[key]
 
 
 class InstalledProject:
-    """`tmp` is an empty directory; the project is tmp/project, helpers live beside it."""
+    """`tmp` is an empty directory; the project is tmp/project, its factory install is in tmp/home (HOME),
+    helpers live beside them. `legacy=True` builds the old in-repo install instead: home is the repo."""
 
-    def __init__(self, tmp, commit=True):
+    def __init__(self, tmp, commit=True, legacy=False):
         tmp = Path(tmp).resolve()
-        self._paths(tmp)
-        shutil.copytree(_template(commit), tmp, symlinks=True, dirs_exist_ok=True)
+        self._paths(tmp, legacy)
+        shutil.copytree(_template((commit, legacy)), tmp, symlinks=True, dirs_exist_ok=True)
+        if not legacy:
+            (self.home / "repo.json").write_text(json.dumps({"repo": str(self.root)}))
 
-    def _paths(self, tmp):
+    def _paths(self, tmp, legacy=False):
         self.root = tmp / "project"
+        self.home = self.root if legacy else tmp / "home"
+        self.factory = self.home / "factory"
         self.fakebin = tmp / "fakebin"
         self.toolbin = tmp / "toolbin"
         self.labels_file = tmp / "labels.json"
 
-    def _build(self, commit):
+    def _build(self, commit, legacy=False):
         """The install, manifest and git calls a project costs; done once per process, then copied."""
         self.root.mkdir()
+        self.home.mkdir(exist_ok=True)
         self.fakebin.mkdir()
         self.toolbin.mkdir()
-        for rel in COPIED:
-            target = self.root / rel
+        copied = (*COPIED, LEGACY_SKILL) if legacy and (VENDOR / LEGACY_SKILL).is_file() else COPIED
+        for rel in copied:
+            target = self.home / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(VENDOR / rel, target)
-        subprocess.run([sys.executable, str(PLUGIN / "tools" / "factory-manifest"), str(self.root)],
+        subprocess.run([sys.executable, str(PLUGIN / "tools" / "factory-manifest"), str(self.home)],
                        check=True, capture_output=True)
-        self.write("factory/checks.sh", CHECKS_SH, executable=True)
-        self.write(".gitignore", "/factory/jobs/\n/.worktrees/\n")
-        self.write(".claude/settings.json", json.dumps(SETTINGS, indent=2) + "\n")
+        self.write_home("factory/checks.sh", CHECKS_SH, executable=True)
+        if legacy:
+            self.write(".gitignore", "/factory/jobs/\n/.worktrees/\n")
+            self.write(".claude/settings.json", json.dumps(SETTINGS, indent=2) + "\n")
         self.write("AGENTS.md", "# Agents\n")
         self.write("CLAUDE.md", "@AGENTS.md\n")
         gh = self.fakebin / "gh"
@@ -197,11 +214,10 @@ class InstalledProject:
         return self.root / ".git"
 
     def write(self, rel, text, executable=False):
-        path = self.root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        if executable:
-            path.chmod(0o755)
+        _write(self.root / rel, text, executable)
+
+    def write_home(self, rel, text, executable=False):
+        _write(self.home / rel, text, executable)
 
     def commit(self, message):
         git(self.root, "-c", "user.email=test@example.com", "-c", "user.name=test",
@@ -213,7 +229,7 @@ class InstalledProject:
         self.commit(message)
 
     def set_checks_script(self, text):
-        self.write("factory/checks.sh", text, executable=True)
+        _write(self.factory / "checks.sh", text, executable=True)
 
     def set_checks_result(self, code):
         (self.git_dir / "checks-result").write_text(f"{code}\n")
@@ -238,7 +254,7 @@ class InstalledProject:
 
     def run(self, script, *args, stdin="", gh=True, env=None):
         return subprocess.run(
-            [sys.executable, str(self.root / "factory" / "bin" / script), *args],
+            [sys.executable, str(self.factory / "bin" / script), *args],
             input=stdin, capture_output=True, text=True, cwd=self.root,
             env={**self.env(gh), **(env or {})},
         )

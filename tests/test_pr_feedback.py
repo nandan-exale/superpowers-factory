@@ -6,7 +6,7 @@ import types
 import unittest
 from pathlib import Path
 
-from factory_project import FactoryProject
+from factory_project import FactoryProject, git
 
 AGENTS = {
     "spec-writer": {"model": "opus", "effort": "high"},
@@ -234,6 +234,7 @@ class FlowTest(PrFeedbackTestCase):
     def test_gate_fail_to_build_clears_pending(self):
         self.set_state(stage="gate", round=1, feedback_pending=["feedback-1.md"])
         (self.d / "round-1" / "checks.md").write_text(f"GATE: FAIL\nCOMMIT: {self.project.sha}\n")
+        git(self.project.repo, "worktree", "add", "-q", "--detach", self.current()["worktree"], self.project.sha)
         job = self.job.advance(self.current(), "build")
         self.assertEqual(job["round"], 2)
         self.assertEqual(job["feedback_pending"], [])

@@ -78,7 +78,8 @@ class HookCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.project = InstalledProject(self.tmp)
+        # The Stop hook still writes into the repo's factory/ until it learns about HOME.
+        self.project = InstalledProject(self.tmp, legacy=True)
         self.root = self.project.root
 
     def transcript(self, lines, name="t.jsonl"):

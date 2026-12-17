@@ -28,7 +28,7 @@ class LinuxCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.p = InstalledProject(self.tmp)
-        self.home = self.tmp / "home"
+        self.home = self.tmp / "user-home"
         self.home.mkdir()
         self.bin = self.tmp / "linuxbin"
         self.bin.mkdir()
@@ -38,7 +38,7 @@ class LinuxCase(unittest.TestCase):
         self.record = self.tmp / "record.jsonl"
         self.env = {"HOME": str(self.home), "FAKE_RECORD": str(self.record),
                     "PATH": f"{self.bin}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-        self.runner = load_script(f"runner_{id(self)}", self.p.root / "factory/bin/runner")
+        self.runner = load_script(f"runner_{id(self)}", self.p.factory / "bin/runner")
         self.runner.platform_name = lambda: "Linux"
 
     def call(self, fn, *args, **env):
@@ -57,7 +57,7 @@ class UnitsTest(LinuxCase):
         _, runner = self.runner.load_config()
         service, timer = self.runner.systemd_units(runner)
         self.assertIn("Type=oneshot", service)
-        self.assertIn(f"ExecStart={__import__('sys').executable} {self.runner.REPO}/factory/bin/runner tick", service)
+        self.assertIn(f"ExecStart={__import__('sys').executable} {self.runner.FACTORY}/bin/runner tick", service)
         self.assertIn(f"WorkingDirectory={self.runner.REPO}", service)
         self.assertIn(f"OnUnitActiveSec={runner['interval_minutes']}min", timer)
         self.assertIn("Persistent=true", timer)
@@ -152,7 +152,7 @@ class SandboxToolsTest(LinuxCase):
 class DoctorLinuxTest(LinuxCase):
     def setUp(self):
         super().setUp()
-        self.doctor = load_script(f"doctor_{id(self)}", self.p.root / "factory/bin/doctor")
+        self.doctor = load_script(f"doctor_{id(self)}", self.p.factory / "bin/doctor")
         self.doctor.platform_name = lambda: "Linux"
         self.doctor.check_branch_protection = lambda base: []
 
@@ -185,7 +185,7 @@ class DoctorLinuxTest(LinuxCase):
         self.assertIn("systemctl not found; the systemd timer can't run", texts)
 
     def use_runtime(self, name):
-        path = self.p.root / "factory/config.json"
+        path = self.p.factory / "config.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), "runtime": name}))
 
     def test_other_runtime_needs_no_sandbox_tools_and_names_its_token(self):
@@ -214,7 +214,7 @@ class DoctorLinuxTest(LinuxCase):
 
 class NamesAgreeTest(LinuxCase):
     def test_runner_and_doctor_name_the_same_unit(self):
-        doctor = load_script(f"doctor_names_{id(self)}", self.p.root / "factory/bin/doctor")
+        doctor = load_script(f"doctor_names_{id(self)}", self.p.factory / "bin/doctor")
         self.assertEqual(doctor.unit_name(), self.runner.unit_name())
 
 
@@ -229,7 +229,7 @@ class LinuxTickTest(RunnerCase):
         gitbin.mkdir()
         (gitbin / "git").symlink_to(shutil.which("git"))
         self.path = os.pathsep.join(map(str, (self.p.fakebin, self.p.toolbin, gitbin)))
-        self.module = load_script(f"runner_tick_{id(self)}", self.p.root / "factory/bin/runner")
+        self.module = load_script(f"runner_tick_{id(self)}", self.p.factory / "bin/runner")
         self.module.platform_name = lambda: "Linux"
         self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))
 
