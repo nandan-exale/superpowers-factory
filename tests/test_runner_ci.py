@@ -51,7 +51,7 @@ class WorkflowTest(CiCase):
                        "group: factory-runner", "cancel-in-progress: false", "contents: write", "issues: write",
                        "pull-requests: write", "actions: read", "actions/checkout@v4", "fetch-depth: 0",
                        "bubblewrap socat", "@anthropic-ai/claude-code@2.1.3",
-                       '"$RUNNER_TEMP/factory-home/factory/bin/runner" tick --ci', "git archive FETCH_HEAD",
+                       '"$RUNNER_TEMP/factory-home/factory/bin/runner" tick --ci', "FACTORY_CODE_SHA256: ", "git fetch -q origin factory-state",
                        'chmod +x "$home/factory/bin/"*',
                        '"repo": os.environ["GITHUB_WORKSPACE"]', "${{ runner.temp }}/factory-home/factory/jobs",
                        "secrets.FACTORY_CLAUDE_TOKEN", "secrets.FACTORY_GH_TOKEN",

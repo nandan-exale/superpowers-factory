@@ -472,7 +472,8 @@ class SecurityTest(RunnerCase):
         deny = self.settings()["permissions"]["deny"]
         for rule in ("Bash(git push * --force*)", "Bash(git push * -f*)", "Bash(git push *+*)",
                      "Bash(git push --force-with-lease*)", "Bash(gh repo delete*)",
-                     "Bash(gh repo edit*)", "Bash(gh api -X DELETE*)", "Bash(gh api --method DELETE*)"):
+                     "Bash(gh repo edit*)", "Bash(gh api -X DELETE*)", "Bash(gh api --method DELETE*)",
+                     "Bash(git push *factory-state*)", "Bash(gh api *factory-state*)"):
             self.assertIn(rule, deny)
 
     def test_settings_allow_local_binding(self):

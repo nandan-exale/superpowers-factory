@@ -12,6 +12,16 @@ class UpdateSkillHomeTest(unittest.TestCase):
                        "publish-state"):
             self.assertIn(needle, text)
 
+    def test_update_says_publish_state_alone_makes_ci_refuse(self):
+        text = (PLUGIN / "skills/factory-update/SKILL.md").read_text()
+        for needle in ("merge the new workflow", "refuse to run"):
+            self.assertIn(needle, text)
+
+    def test_readme_explains_the_pinned_hash(self):
+        text = (PLUGIN / "README.md").read_text()
+        for needle in ("FACTORY_CODE_SHA256", "refuses to run"):
+            self.assertIn(needle, text)
+
     def test_update_carries_the_projects_edits_through_the_move(self):
         text = (PLUGIN / "skills/factory-update/SKILL.md").read_text()
         for needle in ('"$BIN/factory-update-plan" . --edited', 'cp "$SAVED/$f" "$HOME_DIR/$f"'):

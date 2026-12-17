@@ -12,6 +12,11 @@ class InstallActionsTest(unittest.TestCase):
                        "never ask for", "off by default", "factory/bin/doctor\" --ci"):
             self.assertIn(needle, text)
 
+    def test_says_config_changes_need_a_new_workflow_merged(self):
+        text = SKILL.read_text()
+        for needle in ("re-run `runner workflow`", "merge the new workflow", "refuse to run"):
+            self.assertIn(needle, text)
+
     def test_install_targets_the_factory_home(self):
         text = SKILL.read_text()
         for needle in ('FACTORY_HOME="$("$BIN/factory-home" --create)"', 'cp "$VENDOR/$f" "$FACTORY_HOME/$f"',
