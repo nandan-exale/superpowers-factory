@@ -38,6 +38,7 @@ Usage:
   job push <job>                 the builder's push: scan, then push the job branch (nothing is pushed on a hit)
   job watch                      check base-branch CI for merged jobs; red → revert PR and pause
   job ensure-worktree <job>      recreate a missing worktree (fresh CI machines) from the job branch or the base
+  job relocate-worktrees         point every job's worktree at this install's worktrees folder (after a move)
   job update-branch <job>        merge origin/<base> into the job worktree outside the agent sandbox; a conflict
                                  is left for the builder, one in a protected file escalates
 
@@ -65,16 +66,19 @@ import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-FACTORY = REPO / "factory"
+HOME = Path(__file__).resolve().parents[2]
+FACTORY = HOME / "factory"
+sys.path.insert(0, str(FACTORY / "lib"))
+import layout  # noqa: E402  (factory/lib/layout.py: the repo and worktrees of this install)
+
+REPO = layout.repo_of(HOME)
+WORKTREES = layout.worktrees_of(HOME)
 JOBS = FACTORY / "jobs"
 BIN = FACTORY / "bin"
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 LABELS = CONFIG["labels"]
 BASE = CONFIG["base_branch"]
 MARKER = "<!-- factory -->"
-
-sys.path.insert(0, str(FACTORY / "lib"))
 import reporting  # noqa: E402  (factory/lib/reporting.py: report and digest)
 import review_page  # noqa: E402  (factory/lib/review_page.py: the escalated job's review page)
 import runtimes  # noqa: E402  (factory/lib/runtimes: each CLI's CAPS)
@@ -659,7 +663,7 @@ def open_revert_pr(job, failed):
     """Revert the merge on factory/revert-<id> in a throwaway worktree, push it, open a PR. Never merges."""
     sha, method = job["watch"]["sha"], CONFIG["merge_method"]
     branch = f"factory/revert-{job['id']}"
-    path = REPO / ".worktrees" / f"revert-{job['id']}"
+    path = WORKTREES / f"revert-{job['id']}"
     run_net(["git", "fetch", "origin", BASE])
     run(["git", "worktree", "add", "-q", "-b", branch, str(path), f"origin/{BASE}"])
     try:
@@ -2105,6 +2109,24 @@ def cmd_ensure_worktree(job):
         stop_for_human(job, f"The job's worktree couldn't be recreated on this machine:\n\n```\n{e}\n```")
 
 
+def cmd_relocate_worktrees():
+    """Point every job's recorded worktree at WORKTREES/<id>, after /factory-update moves an install out of
+    the repo. Refuses while any old worktree still exists: its job would lose track of its work."""
+    jobs = all_jobs()
+    live = [j["worktree"] for j in jobs if j.get("worktree") and Path(j["worktree"]) != WORKTREES / j["id"]
+            and Path(j["worktree"]).exists()]
+    if live:
+        die("finish or remove these worktrees first: " + ", ".join(live))
+    moved = 0
+    for job in jobs:
+        target = str(WORKTREES / job["id"])
+        if job.get("worktree") and job["worktree"] != target:
+            save({**lock_job(job["id"]), "worktree": target})
+            unlock_job(job["id"])
+            moved += 1
+    print(f"RELOCATED: {moved} job(s) now use {WORKTREES}")
+
+
 def protected_conflicts(job, conflicts):
     """The conflicting files no agent may resolve: protected paths and the plan's own paths."""
     patterns = CONFIG["protected_paths"] + list(job.get("plan_paths") or [])
@@ -2207,7 +2229,7 @@ def cmd_create(number):
         "id": job_id, "issue": issue["number"], "title": issue["title"], "issue_url": issue["url"],
         "pr": None, "pr_url": None,
         "branch": f"factory/{job_id}",
-        "worktree": str(REPO / ".worktrees" / job_id),
+        "worktree": str(WORKTREES / job_id),
         "stage": "intake", "round": 0, "round_limit": CONFIG["max_rounds"],
         "intake": None, "agents": None, "gate": None, "reviews": {},
         "cost_usd": 0.0, "started": now(), "ended": None,
@@ -2781,6 +2803,8 @@ def main(argv):
             cmd_push(resolve(args[0]))
         elif cmd == "watch" and not args:
             cmd_watch()
+        elif cmd == "relocate-worktrees" and not args:
+            cmd_relocate_worktrees()
         elif cmd == "ensure-worktree" and len(args) == 1:
             cmd_ensure_worktree(resolve(args[0], lock=True))
         elif cmd == "update-branch" and len(args) == 1:
