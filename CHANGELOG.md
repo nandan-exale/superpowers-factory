@@ -3,6 +3,82 @@
 All notable changes to superpowers-factory. Newest first. `scripts/release`
 adds each new section.
 
+## [1.1.0] - 2026-12-18
+
+### Added
+
+- add layout module that finds an install's repo and worktrees
+- install layout.py with the factory
+- job reads its repo from layout and keeps worktrees in the install
+- orchestrator, gate and stop hook take the factory dir from layout
+- claude agents get absolute rules for the factory's files
+- session learnings keep state in the install, edit AGENTS.md in the repo
+- doctor checks a home install, CI drift and orphaned homes
+- runner keeps code and config on factory-state and adds publish-state
+- ship the /factory launcher skill in the plugin, retire the vendored copy
+- agents run the factory from its home; protected_paths empty; skill leaves the vendor
+- factory-home finds a project's factory home; /factory skill ships in the plugin
+- plugin hooks run the factory home's stop hook and keep learnings there
+- handoff check and review diff read config from the factory home
+- factory-migrate moves an in-repo install into the factory home
+- /factory-install installs into the factory home
+- update-plan lists a project's edits; migrate lets the user keep the home or the repo copy
+- update moves in-repo installs; update and uninstall work on the factory home
+- run the Actions runner in the factory environment
+
+### Fixed
+
+- install copies layout.py
+- eval passes the factory dir to agent runs
+- learn hook passes Where to session learnings
+- job prints factory paths relative to HOME, not the repo
+- dashboard links job files relative to the factory home; strict stop-hook --repo; doctor resolves factory paths in the home; INSTALL.md lists every file
+- factory-migrate refuses during a run or while the old runner is scheduled
+- factory-migrate reads git status with -z, so renames and quoted paths list right
+- the plugin's Stop hook exits quietly without git or a project folder
+- factory_home resolves its root and works with git before 2.31
+- agents may not edit the factory home's lib, agents or job records
+- factory messages name the home's commands by absolute path
+- pin a hash of factory-state's code in the Actions workflow
+
+### Changed
+
+- docs: spec for installing the factory outside the repo
+- docs: plan for installing the factory outside the repo
+- chore: refresh known hashes
+- test: build job projects with the factory outside the repo
+- chore: refresh known hashes
+- test: run job usage checks against a built project
+- test: orchestrator and stop hook with an explicit factory dir
+- chore: refresh known hashes
+- test: absolute factory rules in agent settings
+- chore: refresh known hashes
+- test: session learnings with separate repo and factory dirs
+- chore: refresh known hashes
+- test: doctor on a home install
+- chore: refresh known hashes
+- test: factory-state split between code and jobs
+- chore: refresh known hashes
+- chore: refresh known hashes
+- test: install test projects into a home outside the repo
+- test: agent and install wording for the factory home
+- chore: refresh known hashes
+- test: protected paths set by the tests that need them; skill retired
+- chore: refresh known hashes
+- test: stop-hook --repo, doctor home paths, report review page link
+- docs: the factory lives in a home outside the repo
+- chore: refresh known hashes
+- test: runner settings deny edits to the home's lib, agents and job.json
+- chore: refresh known hashes
+- test: messages name the home's commands
+- chore: refresh known hashes
+- docs: re-run runner workflow and merge it after changing the home
+- test: the workflow refuses factory-state code it doesn't pin
+- Merge pull request #119 from nandan-exale/feat/factory-home
+- chore: refresh known hashes
+- docs: keep the Actions runner's secrets in the factory environment
+- Merge pull request #120 from nandan-exale/feat/factory-environment
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
