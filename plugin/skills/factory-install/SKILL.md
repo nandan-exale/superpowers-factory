@@ -176,9 +176,10 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
   whether to run the factory on a schedule in GitHub Actions. Skip this unless
   they say yes.
   1. `gh repo view --json visibility --jq .visibility`. If it's `PUBLIC`,
-     warn: "Scheduled workflows run with this repo's secrets. Forks can't
-     reach them, but anyone with write access can change the workflow." Go on
-     only if they confirm.
+     warn: "Scheduled workflows run with the factory's secrets. Forks and
+     other branches can't reach them, but anyone who can push to the default
+     branch can change the workflow; protect that branch." Go on only if
+     they confirm.
   2. Write the workflow, pinned to the installed agent CLI (`<cli>` is
      `claude`, `codex`, `opencode` or `copilot`; cursor can't run on
      Actions, so the runner refuses it):
@@ -189,19 +190,44 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
        > .github/workflows/factory-runner.yml
      ```
 
-  3. Tell them to create two repository secrets themselves (never ask for
+  3. The workflow's job runs in the `factory` environment. Its secrets go
+     there, not in the repository: repository secrets reach a workflow on any
+     branch, so anyone with write access could push a branch whose workflow
+     prints them. Show these commands and run them on yes; they create the
+     environment and let only the default branch deploy to it:
+
+     ```bash
+     BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
+     gh api -X PUT "repos/{owner}/{repo}/environments/factory" \
+       -F "deployment_branch_policy[protected_branches]=false" \
+       -F "deployment_branch_policy[custom_branch_policies]=true"
+     gh api -X POST "repos/{owner}/{repo}/environments/factory/deployment-branch-policies" \
+       -f name="$BRANCH" -f type=branch
+     ```
+
+     The second command fails if that branch is already listed; that's fine.
+     If the first fails for a private repository, say environment branch
+     rules need GitHub Pro, Team or Enterprise there (or a public repo);
+     without them the secrets reach every branch's workflows, so ask
+     whether to go on.
+  4. Tell them to create the environment secrets themselves (never ask for
      their values, and never run `gh secret set` with a value yourself):
      - `FACTORY_CLAUDE_TOKEN`: the output of `claude setup-token` (for
        another runtime, `FACTORY_<RUNTIME>_TOKEN` with its credential;
        copilot needs none);
      - `FACTORY_GH_TOKEN`: a fine-grained personal access token (or GitHub
        App token) for this repo only, with Contents, Issues and Pull
-       requests read/write and Actions read. `GITHUB_TOKEN` isn't enough:
-       pushes and PRs it makes don't trigger the project's CI.
+       requests read/write and Actions read. Keep it without the Workflows
+       permission (a classic token: without the `workflow` scope), so
+       nothing the factory pushes can add or change a workflow.
+       `GITHUB_TOKEN` isn't enough: pushes and PRs it makes don't trigger
+       the project's CI.
 
-     `gh secret set FACTORY_CLAUDE_TOKEN` prompts for the value, so they can
-     paste it there.
-  4. `runner workflow` publishes the home's code and config to the
+     `gh secret set FACTORY_CLAUDE_TOKEN --env factory` prompts for the
+     value, so they can paste it there. If either secret already exists as
+     a repository secret, they delete that copy (`gh secret delete
+     FACTORY_CLAUDE_TOKEN`) once the environment has its own.
+  5. `runner workflow` publishes the home's code and config to the
      `factory-state` branch, which the workflow bootstraps the home from,
      and pins a hash of that code in the workflow (`FACTORY_CODE_SHA256`).
      Say that after every change to the home's config or checks they must
@@ -209,7 +235,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
      merge the new workflow through a PR. `"$FACTORY_HOME/factory/bin/runner" publish-state`
      alone makes CI refuse to run: the branch's code no longer matches the
      pinned hash.
-  5. Run `"$FACTORY_HOME/factory/bin/doctor" --ci` and report any FAIL or WARN.
+  6. Run `"$FACTORY_HOME/factory/bin/doctor" --ci` and report any FAIL or WARN.
      The branch keeps job state too; don't protect it.
 
 - **Step 3 (Verify):** instead of upstream's list, run `"$FACTORY_HOME/factory/bin/doctor" --fast`.

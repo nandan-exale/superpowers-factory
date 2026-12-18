@@ -197,6 +197,22 @@ installed here: say so and stop.
      refuse to run until a workflow with the new hash is merged. Never
      offer `"$HOME_DIR/factory/bin/runner" publish-state` as a substitute:
      alone it makes CI refuse to run too.
+
+     The new workflow's job runs in the `factory` environment, whose secrets
+     only the default branch can use; repository secrets reach a workflow on
+     any branch. If the current file has no `environment: factory` line,
+     or `"$HOME_DIR/factory/bin/doctor" --ci` warns about the environment
+     or repo secrets, set it up as `$PLUGIN/skills/factory-install/SKILL.md`
+     (Step 2, GitHub Actions runner, items 3 and 4) says: show the `gh api`
+     commands that create the environment and restrict it to the default
+     branch, run them on yes, and tell them to add `FACTORY_GH_TOKEN` and
+     the runtime's `FACTORY_<RUNTIME>_TOKEN` as environment secrets with
+     `gh secret set <name> --env factory`. The job still reads repository
+     secrets of the same name, so it keeps running meanwhile; once the
+     environment has its own, they delete the repository copies with
+     `gh secret delete <name>`. Never ask for or set the values yourself.
+     Remind them to keep `FACTORY_GH_TOKEN` without the Workflows
+     permission (`workflow` scope on a classic token).
 5. Create the label that rejection memory needs. `--force` makes this safe when
    it already exists:
 
