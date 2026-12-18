@@ -54,7 +54,7 @@ class WorkflowTest(CiCase):
                        '"$RUNNER_TEMP/factory-home/factory/bin/runner" tick --ci', "FACTORY_CODE_SHA256: ", "git fetch -q origin factory-state",
                        'chmod +x "$home/factory/bin/"*',
                        '"repo": os.environ["GITHUB_WORKSPACE"]', "${{ runner.temp }}/factory-home/factory/jobs",
-                       "secrets.FACTORY_CLAUDE_TOKEN", "secrets.FACTORY_GH_TOKEN",
+                       "secrets.FACTORY_CLAUDE_TOKEN", "secrets.FACTORY_GH_TOKEN", "\n    environment: factory\n",
                        f"timeout-minutes: {runner['max_minutes'] + 10}", "upload-artifact"):
             self.assertIn(needle, text)
         self.assertNotIn("\t", text)
@@ -427,7 +427,7 @@ class DoctorCiTest(CiCase):
         self.doctor = load_script(f"doctor_ci_{id(self)}", self.p.factory / "bin/doctor")
         self.doctor.CI = True
         self.answers = {}
-        self.doctor.gh_api = lambda gh, path: self.answers.get(path.rsplit("/", 1)[-1])
+        self.doctor.gh_api = lambda gh, path: self.answers.get(path, self.answers.get(path.rsplit("/", 1)[-1]))
 
     def test_unprotected_state_branch_and_workflow_present_pass(self):
         self.p.write(".github/workflows/factory-runner.yml", "name: factory-runner\n")
@@ -446,3 +446,43 @@ class DoctorCiTest(CiCase):
             messages = [message for _, message in self.doctor.check_runner()]
         self.assertIn("no Actions workflow; /factory-install writes it", messages)
         self.assertFalse([m for m in messages if "token" in m or "timer" in m or "linger" in m or "bwrap" in m], messages)
+
+    ENV = "repos/{owner}/{repo}/environments/factory"
+
+    def environment(self, policies, env_secrets=("FACTORY_GH_TOKEN", "FACTORY_CLAUDE_TOKEN"), repo_secrets=()):
+        self.answers = {
+            "repos/{owner}/{repo}": {"default_branch": "main"},
+            "repos/{owner}/{repo}/actions/secrets": {"secrets": [{"name": n} for n in repo_secrets]},
+            self.ENV: {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}},
+            self.ENV + "/deployment-branch-policies": {"branch_policies": policies},
+            self.ENV + "/secrets": {"secrets": [{"name": n} for n in env_secrets]},
+        }
+
+    def env_messages(self):
+        return [message for _, message in self.doctor.ci_environment_checks(self.doctor.load_config())]
+
+    def test_environment_limited_to_the_default_branch_with_its_secrets_passes(self):
+        self.environment([{"name": "main", "type": "branch"}])
+        self.assertEqual(self.env_messages(), [])
+
+    def test_environment_open_to_other_branches_warns(self):
+        for policies in ([{"name": "main"}, {"name": "dev"}], [{"name": "*", "type": "branch"}],
+                         [{"name": "main", "type": "tag"}], []):
+            self.environment(policies)
+            self.assertEqual(self.env_messages(), ["environment factory can deploy from branches other than main; "
+                                                   "limit its deployment branches to main alone"], policies)
+        self.environment([{"name": "main"}])
+        self.answers[self.ENV] = {"deployment_branch_policy": None}
+        self.assertIn("branches other than main", self.env_messages()[0])
+
+    def test_repo_level_secrets_and_missing_environment_secrets_warn(self):
+        self.environment([{"name": "main"}], env_secrets=("FACTORY_GH_TOKEN",),
+                         repo_secrets=("FACTORY_CLAUDE_TOKEN", "OTHER"))
+        self.assertEqual(self.env_messages(), [
+            "repo secrets FACTORY_CLAUDE_TOKEN reach workflows on every branch; "
+            "store them in the factory environment and delete the repo copies",
+            "environment factory lacks the secrets FACTORY_CLAUDE_TOKEN"])
+
+    def test_missing_environment_warns(self):
+        self.assertEqual(self.env_messages(),
+                         ["no Actions environment factory found (or no access); /factory-install creates it"])

@@ -468,6 +468,49 @@ def ci_state_checks():
     return problems
 
 
+ENVIRONMENT = "factory"  # factory/bin/runner's ENVIRONMENT
+RUNNER_SECRETS = ("FACTORY_GH_TOKEN",)
+
+
+def ci_environment_checks(cfg):
+    """The runner's secrets belong to an environment that only the default branch can deploy to;
+    repo secrets reach a workflow on any branch."""
+    gh = shutil.which("gh") or "gh"
+    name = runtime_name(cfg)
+    needs_token = bool(((cfg.get("runtimes") or {}).get(name) or {}).get("credential_env"))
+    secrets = RUNNER_SECRETS + ((f"FACTORY_{name.upper()}_TOKEN",) if needs_token else ())
+    problems = []
+    listed = gh_api(gh, "repos/{owner}/{repo}/actions/secrets")
+    repo_level = sorted({s.get("name") for s in listed.get("secrets") or [] if isinstance(s, dict)}
+                        & set(secrets)) if isinstance(listed, dict) else []
+    if repo_level:
+        problems.append(warn(f"repo secrets {', '.join(repo_level)} reach workflows on every branch; "
+                             f"store them in the {ENVIRONMENT} environment and delete the repo copies"))
+    env = gh_api(gh, f"repos/{{owner}}/{{repo}}/environments/{ENVIRONMENT}")
+    if not isinstance(env, dict):
+        return problems + [warn(f"no Actions environment {ENVIRONMENT} found (or no access); "
+                                "/factory-install creates it")]
+    repo = gh_api(gh, "repos/{owner}/{repo}")
+    default = repo.get("default_branch") if isinstance(repo, dict) else None
+    policy = env.get("deployment_branch_policy")
+    allowed = None
+    if isinstance(policy, dict) and policy.get("custom_branch_policies") and not policy.get("protected_branches"):
+        listing = gh_api(gh, f"repos/{{owner}}/{{repo}}/environments/{ENVIRONMENT}/deployment-branch-policies")
+        if isinstance(listing, dict):
+            allowed = sorted((p.get("type") or "branch", p.get("name")) for p in listing.get("branch_policies") or []
+                             if isinstance(p, dict))
+    if default and allowed != [("branch", default)]:
+        problems.append(warn(f"environment {ENVIRONMENT} can deploy from branches other than {default}; "
+                             f"limit its deployment branches to {default} alone"))
+    env_secrets = gh_api(gh, f"repos/{{owner}}/{{repo}}/environments/{ENVIRONMENT}/secrets")
+    if isinstance(env_secrets, dict):
+        missing = sorted(set(secrets) - {s.get("name") for s in env_secrets.get("secrets") or []
+                                         if isinstance(s, dict)})
+        if missing:
+            problems.append(warn(f"environment {ENVIRONMENT} lacks the secrets {', '.join(missing)}"))
+    return problems
+
+
 def check_runner():
     problems = []
     rel = "factory/runner-settings.json"
@@ -484,7 +527,8 @@ def check_runner():
     problems += [fail(f"{rel}: missing allow rule {rule}") for rule in RUNNER_ALLOW if rule not in allow]
     cfg = load_config()
     if CI:
-        return problems + check_branch_protection(cfg.get("base_branch")) + ci_state_checks()
+        return (problems + check_branch_protection(cfg.get("base_branch")) + ci_state_checks()
+                + ci_environment_checks(cfg))
     name = runtime_name(cfg)
     # Named as factory/bin/runner names them: claude keeps runner.keychain_service, others factory-<runtime>-token.
     service = (cfg.get("runner") or {}).get("keychain_service") if name == "claude" else f"factory-{name}-token"

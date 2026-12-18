@@ -591,7 +591,8 @@ and yours, and won't start Claude without bubblewrap and socat.
 
 `/factory-install` can add `.github/workflows/factory-runner.yml` (off by
 default). It runs `$FACTORY/bin/runner tick --ci` on a schedule, with your
-`FACTORY_CLAUDE_TOKEN` and `FACTORY_GH_TOKEN` secrets. Runners are fresh
+`FACTORY_CLAUDE_TOKEN` and `FACTORY_GH_TOKEN` secrets from the `factory`
+environment. Runners are fresh
 machines, the workflow bootstraps the home from an orphan `factory-state`
 branch that holds the home's code, config and `jobs/`. Only the runner writes
 it. The branch has no review or protection, so anyone (or any agent) who can
@@ -600,7 +601,21 @@ therefore pins a hash of the published code (`FACTORY_CODE_SHA256`) and refuses 
 any other code. After you change the home's config or update it, re-run
 `$FACTORY/bin/runner workflow --cli-version X.Y.Z > .github/workflows/factory-runner.yml`
 and merge the new workflow through a PR; `$FACTORY/bin/runner publish-state`
-alone makes CI refuse to run until you do. Missing worktrees are recreated from their pushed branches. Work a run didn't push is redone by the next one. If saving state
+alone makes CI refuse to run until you do.
+
+The workflow's job runs in a GitHub Environment named `factory`, and its
+secrets belong there, not in the repository. Repository secrets reach a
+workflow on any branch, so anyone with write access could push a branch (or
+run `workflow_dispatch` on one) whose workflow prints them. `/factory-install`
+creates the environment with `gh api` and limits its deployment branches to
+the default branch, so only workflows on that branch get the secrets; protect
+that branch too. You add the secrets with `gh secret set <name> --env factory`
+and delete any repository copies. Keep `FACTORY_GH_TOKEN` without the
+Workflows permission (the `workflow` scope on a classic token), so nothing the
+factory pushes can add or change a workflow. On a private repository,
+environment branch rules need GitHub Pro, Team or Enterprise. `$FACTORY/bin/doctor
+--ci` warns about repository-level runner secrets, an environment open to
+other branches and missing environment secrets. Missing worktrees are recreated from their pushed branches. Work a run didn't push is redone by the next one. If saving state
 fails twice, the run goes red and keeps `$FACTORY/jobs` as a workflow
 artifact. Check the setup with `$FACTORY/bin/doctor --ci`.
 
