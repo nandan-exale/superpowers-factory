@@ -668,7 +668,7 @@ def tick_body(base, runner, ci_token_value):
     if credential_env and ci_token_value is not None:
         token = ci_token_value
         if not token:
-            log(f"error: {credential_env} isn't set; add the FACTORY_{name.upper()}_TOKEN secret")
+            log(f"error: {credential_env} isn't set; add the FACTORY_{name.upper()}_TOKEN secret to the {ENVIRONMENT} environment")
             return 1
     elif credential_env:
         service = keychain_service(name, runner)
@@ -867,6 +867,9 @@ def cmd_status():
     return 0
 
 
+# The Actions environment that holds the runner's secrets; doctor --ci checks it.
+ENVIRONMENT = "factory"
+
 WORKFLOW = """\
 # Written by factory/bin/runner workflow. Runs the software factory on a schedule.
 name: factory-runner
@@ -885,6 +888,8 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
+    # Its secrets live in this environment, which deploys only from the default branch.
+    environment: {environment}
     timeout-minutes: {timeout}
     steps:
       - uses: actions/checkout@v4
@@ -957,7 +962,7 @@ def cmd_workflow(version):
     text = WORKFLOW.format(cron=cron(runner["interval_minutes"]), timeout=runner["max_minutes"] + 10,
                            sandbox_step=SANDBOX_STEP if name == "claude" else "",
                            npm_package=rt.NPM_PACKAGE, cli_version=version,
-                           credential_line=credential_line, code_sha256="{code_sha256}",
+                           credential_line=credential_line, environment=ENVIRONMENT, code_sha256="{code_sha256}",
                            verify_script="{verify_script}")
     url = origin_url()
     code = publish_state(url) if url else None
