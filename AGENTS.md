@@ -31,6 +31,7 @@ Add new entries as a single-line bullet, in alphabetical order by the bullet's f
 - `plugin/vendor/factory/factory/bin/orchestrate` (with `plugin/vendor/factory/factory/lib/orchestrator/`): the orchestrator; `plugin/skills/factory` is its entry point.
 - `plugin/vendor/factory/factory/config.json`: holds models, efforts and routing.
 - `plugin/vendor/factory/factory/lib/layout.py`: an install's repo and worktrees (`repo.json`, or the legacy in-repo layout); the single path resolver.
+- `plugin/vendor/factory/factory/lib/plan_tasks.py`: a plan's tasks (`### Task N` or Spec Kit's `- [ ] T001`), how it splits, and the limits on its design folder; pure, used by `plugin/vendor/factory/factory/bin/job` and `plugin/tools/factory-handoff-check`.
 - `plugin/vendor/factory/factory/lib/reporting.py`: the report and digest, which `plugin/vendor/factory/factory/bin/job` calls with its helpers passed in.
 - `plugin/vendor/factory/factory/lib/reproduction.py`: proves a bug job's test for `plugin/vendor/factory/factory/bin/gate`: parses build.md's declaration and runs the project's own reproduce script on the branch and on the code before the fix, in throwaway worktrees.
 - `plugin/vendor/factory/factory/lib/review_page.py`: renders the escalated-job review page (`review.html`), pure, from data `plugin/vendor/factory/factory/bin/job` gathers.
