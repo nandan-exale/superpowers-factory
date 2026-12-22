@@ -1,12 +1,12 @@
 import contextlib
 import io
-import types
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from budget_case import BudgetCase
+from merge_fakes import HEAD, fake_git, passing_gate
 
-SHA = "a" * 40
+SHA = HEAD
 JOB_URL = "https://github.com/o/r/actions/runs/11/job/22"
 LOG = "\n".join(["line one", "AssertionError: boom"])
 
@@ -20,16 +20,15 @@ class PrChecksTest(BudgetCase):
     def setUp(self):
         super().setUp()
         self.rollup = [check()]
-        self.pr_view = {"state": "OPEN", "isDraft": False, "body": ""}
+        self.pr_view = {"state": "OPEN", "isDraft": False, "body": "", "headRefOid": HEAD}
         self.read_error = None
         self.log = LOG
         self.log_error = None
         self.git_calls = []
         self.calls = []
         self.merged = False
-        ok = types.SimpleNamespace(returncode=0, stdout="", stderr="")
-        self.job.git = lambda job, *a, **k: self.git_calls.append(a) or ok
-        self.job.subprocess = types.SimpleNamespace(run=lambda *a, **k: ok)
+        self.job.git = fake_git(self.git_calls)
+        self.job.subprocess = passing_gate(self.d)
         self.job.gh_api_list = lambda path: []
         self.job.pr_comments = lambda job: []
         self.job.sync_main = lambda: None
@@ -234,7 +233,8 @@ class PrChecksTest(BudgetCase):
 
     def test_a_pr_view_without_a_rollup_key_merges(self):
         self.approved()
-        self.job.gh_json = lambda *a: ({"state": "MERGED" if self.merged else "OPEN", "isDraft": False, "body": ""}
+        self.job.gh_json = lambda *a: ({"state": "MERGED" if self.merged else "OPEN", "isDraft": False, "body": "",
+                                        "headRefOid": HEAD}
                                        if a[:2] == ("pr", "view") else self.fake_gh_json(*a))
         self.merge()
         self.assertEqual(self.current()["stage"], "merged")
