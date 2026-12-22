@@ -180,9 +180,12 @@ def check_config():
         problems.append(fail("secret_scan.allow must be a list of glob strings"))
     handoff = cfg.get("handoff")
     if handoff is not None:
-        cap = handoff.get("max_tasks_per_part") if isinstance(handoff, dict) else None
-        if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
-            problems.append(fail("handoff.max_tasks_per_part must be a positive integer"))
+        caps = handoff if isinstance(handoff, dict) else {}
+        # The checklist cap is optional: configs written before it existed don't have it.
+        for key in ("max_tasks_per_part", *(k for k in ("max_checklist_tasks_per_part",) if k in caps)):
+            cap = caps.get(key)
+            if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+                problems.append(fail(f"handoff.{key} must be a positive integer"))
     if not isinstance(cfg.get("agents", {}).get("learner"), dict):
         problems.append(fail("agents.learner missing; expected {model, effort}"))
     return problems
