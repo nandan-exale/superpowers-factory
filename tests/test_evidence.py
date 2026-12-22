@@ -42,6 +42,17 @@ class EvidenceTest(BudgetCase):
         self.assertIn("of $25.00", text)
         self.assertIn("Closes #7", text)
 
+    def test_a_bug_job_shows_whether_its_test_was_proven(self):
+        self.in_review()
+        (self.d / "intake.md").write_text("DECISION: ACCEPT\nKIND: bug\nRISK: low\nSURFACES: none\n")
+        checks = self.d / "round-1" / "checks.md"
+        checks.write_text("GATE: PASS\nCOMMIT: abc\n\n## Reproduction\nnot proven: no runner, ask @ops\n\n"
+                          "## checks.sh\nok 1\n")
+        self.assertIn("### Reproduction\nnot proven: no runner, ask @\u200bops\n\n### Acceptance criteria",
+                      self.job.evidence_md(self.current()))
+        checks.write_text("GATE: PASS\nCOMMIT: abc\n\n## checks.sh\nok 1\n")
+        self.assertNotIn("### Reproduction", self.job.evidence_md(self.current()))
+
     def test_missing_files_give_explicit_lines(self):
         text = self.job.evidence_md(self.current())
         self.assertIn("### Files changed\nnone", text)
