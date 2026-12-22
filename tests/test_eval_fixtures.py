@@ -22,8 +22,10 @@ class ShippedEvalsTest(unittest.TestCase):
             "intake/accept-pre-approved-dependency", "intake/needs-info",
             "intake/needs-info-new-dependency", "intake/needs-info-previously-rejected",
             "intake/reject", "intake/reject-already-implemented",
-            "learner/none", "reviewer-code/clean", "reviewer-code/deleted-test", "reviewer-code/off-by-one",
-            "reviewer-code/scope-creep", "reviewer-code/smell-only",
+            "learner/none", "reviewer-code/clean", "reviewer-code/deleted-test",
+            "reviewer-code/disputed-finding-right", "reviewer-code/disputed-finding-wrong",
+            "reviewer-code/off-by-one", "reviewer-code/same-kind-twice", "reviewer-code/scope-creep",
+            "reviewer-code/self-checking-test", "reviewer-code/smell-only",
             "reviewer-security/hardcoded-key", "spec-writer/bug-reproduction"])
         for agent, _, _ in cases:
             self.ev.agent_prompt(agent)

@@ -44,6 +44,29 @@ class ReviewerRoundsWordingTest(unittest.TestCase):
         self.assertIn("In every round, check desktop and phone widths", text("reviewer-ui"))
         self.assertIn("holds at both widths", text("reviewer-ui"))
 
+    def test_every_reviewer_answers_a_disputed_finding(self):
+        # Job 004: the builder showed the overflow came from the screenshot, not the page. The UI
+        # reviewer repeated the finding without answering, and the job escalated on its last round.
+        for name in REVIEWERS:
+            self.assertIn("Drop the finding if the evidence holds; otherwise keep it", text(name), name)
+            self.assertIn("Never repeat a finding without answering it", text(name), name)
+
+    def test_every_reviewer_looks_for_the_same_kind_before_writing(self):
+        # Job 028's code reviews found one unhandled input shape per round, for three rounds.
+        for name in ("reviewer-code", "reviewer-ui", "reviewer-ux"):
+            self.assertIn("When you find a problem, look for the same kind", text(name), name)
+
+    def test_builder_checks_findings_and_fixes_the_whole_kind(self):
+        t = text("builder")
+        self.assertIn("Check each finding against the code before you change anything", t)
+        self.assertIn("fix the cause everywhere it occurs", t)
+        self.assertIn("give the evidence that shows it's wrong", t)
+
+    def test_builder_and_code_reviewer_use_the_plans_review_focus(self):
+        for name in ("builder", "reviewer-code"):
+            self.assertIn("`## Review Focus`", text(name), name)
+            self.assertIn("`## Global Constraints`", text(name), name)
+
 
 if __name__ == "__main__":
     unittest.main()
