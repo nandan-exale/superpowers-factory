@@ -33,6 +33,8 @@
       "Write(./factory/config.json)",
       "Edit(./factory/checks.sh)",
       "Write(./factory/checks.sh)",
+      "Edit(./factory/reproduce.sh)",
+      "Write(./factory/reproduce.sh)",
       "Edit(./.claude/**)",
       "Write(./.claude/**)",
       "Edit(~/.ssh/**)",
