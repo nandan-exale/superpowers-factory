@@ -20,7 +20,7 @@ LIB = ("factory/lib/runtimes/__init__.py", "factory/lib/runtimes/claude.py",
        "factory/lib/orchestrator/jobcli.py", "factory/lib/orchestrator/prompts.py",
        "factory/lib/orchestrator/readonly.py", "factory/lib/orchestrator/pipeline.py",
        "factory/lib/orchestrator/loop.py", "factory/lib/secretscan.py", "factory/lib/reporting.py",
-       "factory/lib/review_page.py",
+       "factory/lib/review_page.py", "factory/lib/reproduction.py",
        "factory/lib/session_learnings.py", "factory/lib/layout.py", "factory/lib/state_hash.py")
 FILES = (
     *(f"factory/agents/{name}.md" for name in AGENTS),
