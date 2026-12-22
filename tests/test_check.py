@@ -208,6 +208,12 @@ class CheckTest(RepoCopyTest):
                 self.edit_config(lambda cfg: cfg["advisor"].update(gate_failures=bad))
                 self.assertFails("config", "advisor: gate_failures must be an integer of 1 or more")
 
+    def test_advisor_non_integer_review_repeats_fails(self):
+        for bad in ("2", 0, True, 1.5):
+            with self.subTest(bad=bad):
+                self.edit_config(lambda cfg: cfg["advisor"].update(review_repeats=bad))
+                self.assertFails("config", "advisor: review_repeats must be an integer of 1 or more")
+
     def test_advisor_wrong_shape_fails(self):
         self.edit_config(lambda cfg: cfg["advisor"].pop("gate_failures"))
         self.assertFails("config", "advisor: expected an object with tier, effort and gate_failures")

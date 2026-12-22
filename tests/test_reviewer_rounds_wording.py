@@ -67,6 +67,30 @@ class ReviewerRoundsWordingTest(unittest.TestCase):
             self.assertIn("`## Review Focus`", text(name), name)
             self.assertIn("`## Global Constraints`", text(name), name)
 
+    def test_advisor_tests_its_diagnosis_and_says_how_to_verify(self):
+        t = text("advisor")
+        self.assertIn("Don't take build.md's explanation as given", t)
+        self.assertIn("Check your pick against the code or the log", t)
+        self.assertIn("**How to verify:**", t)
+
+    def test_advisor_judges_repeated_review_findings(self):
+        t = text("advisor")
+        self.assertIn("round-<k>/review-<r>.md`", t)
+        self.assertIn("whether the finding is right", t)
+
+    def test_fakes_must_behave_like_the_real_tool(self):
+        # Fakes of the claude CLI hid a refused push, refused tool calls and a running-total cost
+        # until real jobs hit them (cfe6555, 09cd77d, 67acb95).
+        self.assertIn("A fake or mock of an outside tool must behave as the real one does", text("builder"))
+        self.assertIn("a fake of an outside tool behaves in a way nothing shows the real one does",
+                      text("reviewer-code"))
+
+    def test_advisor_predicts_before_it_picks_a_cause(self):
+        self.assertIn("say what you would see if it were the cause", text("advisor"))
+
+    def test_approver_tells_the_human_what_a_merge_risks(self):
+        self.assertIn("whether the merge can be undone, and what it could break", text("approver"))
+
 
 if __name__ == "__main__":
     unittest.main()

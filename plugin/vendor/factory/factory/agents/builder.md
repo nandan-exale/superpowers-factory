@@ -151,6 +151,11 @@ Run the focused tests at that step instead; that is not a deviation. The same
 goes for verifying before you write `STATUS: READY`: your evidence is the
 focused tests and the acceptance criteria below.
 
+A fake or mock of an outside tool must behave as the real one does. Take its
+output, exit codes and errors from a recording in the repo, the tool's docs or
+a harmless run of the tool, never from what your code expects. When you can't
+confirm it, say so in build.md.
+
 When you finish, `<factory home>/factory/checks.sh` runs once on your worktree. If it fails,
 you get its output and go back to fix it. It must pass: the gate runs exactly
 this after you finish, and reviewers only start once it passes.

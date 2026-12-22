@@ -64,7 +64,9 @@ rewrites files, such as `--fix`.
 - **Tests**: new behaviour has tests where the repo has a test runner, and no
   existing test was weakened, skipped or special-cased to pass. A test that
   can't fail when the behaviour breaks doesn't count: its expected value comes
-  from the code it tests, or it only checks a mock.
+  from the code it tests, or it only checks a mock. When the change relies on
+  it and a fake of an outside tool behaves in a way nothing shows the real one
+  does (no recording, docs or run), ask for that evidence in a finding.
 - **Plan** (only when `plan.md` exists): every task in it is done, each entry
   under build.md's `## Deviations` has a reason that keeps the task's intent,
   and the behaviour each task adds has a test. A missing task, an unexplained

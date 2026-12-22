@@ -78,8 +78,8 @@ Two or three sentences.
 1. <criterion>: met / not met, and how you know
 
 ## For the human
-Only when you escalate: the exact decision or check you need from them, and the
-files to look at.
+Only when you escalate: the exact decision or check you need from them, the
+files to look at, whether the merge can be undone, and what it could break.
 ```
 
 `## Summary` comes right after the header: 3 to 5 short bullets a human can

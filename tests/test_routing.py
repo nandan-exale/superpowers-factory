@@ -174,6 +174,10 @@ class AgentTest(RoutingTestCase):
     def test_advisor_needs_no_routing(self):
         self.assertEqual(self.agent("advisor"), "model=opus effort=high")
 
+    def test_advisor_config_without_review_repeats_still_works(self):
+        self.edit_config(lambda c: c["advisor"].pop("review_repeats"))
+        self.assertEqual(self.agent("advisor"), "model=opus effort=high")
+
     def test_bad_advisor_config_refused(self):
         cases = {
             "absent": (lambda c: c.pop("advisor"), "advisor must be {tier, effort, gate_failures}"),
@@ -184,6 +188,9 @@ class AgentTest(RoutingTestCase):
             "zero": (lambda c: c["advisor"].update(gate_failures=0), "advisor.gate_failures"),
             "string": (lambda c: c["advisor"].update(gate_failures="2"), "advisor.gate_failures"),
             "bool": (lambda c: c["advisor"].update(gate_failures=True), "advisor.gate_failures"),
+            "zero repeats": (lambda c: c["advisor"].update(review_repeats=0), "advisor.review_repeats"),
+            "string repeats": (lambda c: c["advisor"].update(review_repeats="2"), "advisor.review_repeats"),
+            "unknown key": (lambda c: c["advisor"].update(when="always"), "advisor must be {tier, effort, gate_failures}"),
         }
         path = self.project.factory / "config.json"
         shipped = path.read_text()

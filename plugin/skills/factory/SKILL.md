@@ -49,6 +49,8 @@ gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers sp
                      FAIL, once per job when failed gates reach advisor.gate_failures:
                      the advisor writes advice.md before the builder's next round
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
+                     CHANGES from one reviewer advisor.review_repeats times in a row: the advisor
+                     writes advice.md first (one consult per job, shared with the gate's)
 approver           → APPROVE: read the PR's checks (red → builder, pending → wait), sync origin/<base>, gate, gh pr merge
                      ESCALATE: PR ready, decision as PR comment, label factory:needs-human
 ```
@@ -80,7 +82,7 @@ through the scripts. `<home>` is the factory home found above (`$HOME_DIR`);
 <home>/factory/jobs/<job-id>/build.md
 <home>/factory/jobs/<job-id>/round-<N>/checks.md        the gate's verdict for round N
 <home>/factory/jobs/<job-id>/round-<N>/review-<r>.md    one per routed reviewer
-<home>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures
+<home>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures or change requests
 <home>/factory/jobs/<job-id>/decision.md                APPROVE or ESCALATE
 <home>/factory/jobs/<job-id>/review.html                an offline page for an escalated job: the diff by importance, each finding linked to its hunk
 <home>/factory/jobs/<job-id>/feedback-<k>.md            the user's feedback on an escalated job, or trusted PR comments

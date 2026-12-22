@@ -430,6 +430,105 @@ class AdvisorTest(PipelineCase):
         self.assertFalse((self.folder / "advice.md").exists())
 
 
+class AdvisorAfterReviewsTest(PipelineCase):
+    """Job 028: the code reviewer asked for changes three rounds running and every gate passed."""
+    ADVISOR = {"tier": "strong", "effort": "high", "gate_failures": 2, "review_repeats": 2}
+
+    def setUp(self):
+        super().setUp()
+        self.use(self.ADVISOR)
+
+    def use(self, advisor):
+        self.cli.config = lambda: {**CONFIG, "advisor": advisor}
+        self.p = Pipeline(self.cli, say=self.lines.append, caps={"stop_hook": True})
+
+    def reviews(self, **verdicts):
+        """code="CP" writes round-1/review-code.md as CHANGES and round-2's as PASS; "-" writes none."""
+        for r, letters in verdicts.items():
+            for n, letter in enumerate(letters, 1):
+                (self.folder / f"round-{n}").mkdir(exist_ok=True)
+                if letter != "-":
+                    self.write(f"round-{n}/review-{r}.md",
+                               f"VERDICT: {'CHANGES' if letter == 'C' else 'PASS'}\n\n## Summary\n")
+
+    def reviewed(self, rnd, **last):
+        """The batch of reviewers of round `rnd` finishes; the job moves on to the next round."""
+        self.set(stage="review", round=rnd, reviews=last or {"code": "CHANGES"}, sessions={"builder": "sess-9"})
+        job, advance = self.cli.jobs["004-x"], self.cli.job
+
+        def moving(*args, stdin=None):
+            out = advance(*args, stdin=stdin)
+            if args[:3] == ("advance", "004-x", "build") and out.ok:
+                job["round"] = rnd + 1
+            return out
+        self.cli.job = moving
+        self.addCleanup(setattr, self.cli, "job", advance)
+        spawn = pipeline.Spawn("004-x", "reviewer-code", "P", self.repo, self.folder, ())
+        return self.p.after("004-x", [self.done(spawn)])
+
+    def advisor_done(self):
+        spawn = pipeline.Spawn("004-x", "advisor", "P", self.repo, self.folder, ("advice.md",))
+        return self.p.after("004-x", [self.done(spawn)])
+
+    def test_first_changes_go_straight_to_the_builder(self):
+        self.reviews(code="C")
+        self.assertEqual(self.only(self.reviewed(1)).role, "builder")
+
+    def test_same_reviewer_twice_running_calls_the_advisor(self):
+        self.reviews(code="CC", security="CP")
+        s = self.only(self.reviewed(2))
+        self.assertEqual((s.role, s.own), ("advisor", ("advice.md",)))
+        self.assertIn("reviewer-code (rounds 1, 2)", s.prompt)
+        self.assertNotIn("reviewer-security", s.prompt)
+
+    def test_different_reviewers_do_not_call_it(self):
+        self.reviews(code="PC", security="CP")
+        self.assertEqual(self.only(self.reviewed(2)).role, "builder")
+
+    def test_a_pass_in_between_starts_the_count_again(self):
+        self.reviews(code="CPC")
+        self.assertEqual(self.only(self.reviewed(3)).role, "builder")
+
+    def test_a_round_without_reviews_does_not_reset_the_count(self):
+        self.reviews(code="C-C")
+        s = self.only(self.reviewed(3))
+        self.assertEqual(s.role, "advisor")
+        self.assertIn("reviewer-code (rounds 1, 3)", s.prompt)
+
+    def test_the_advice_and_the_reviews_reach_the_builder(self):
+        self.reviews(code="CC")
+        self.reviewed(2)
+        self.write("advice.md", "Parse the spans once.\n")
+        s = self.only(self.advisor_done())
+        self.assertEqual((s.role, s.resume), ("builder", "sess-9"))
+        for prompt in (s.prompt, s.fresh_prompt):
+            self.assertIn("Parse the spans once.", prompt)
+            self.assertIn(pipeline.prompts.changes(2, 3), prompt)
+
+    def test_after_a_restart_the_builder_is_still_sent_to_the_reviews(self):
+        self.reviews(code="CC")
+        self.write("round-2/checks.md", "GATE: PASS\nCOMMIT: abc\n")
+        self.set(stage="build", round=3)
+        self.write("advice.md", "Parse the spans once.\n")
+        self.assertIn(pipeline.prompts.changes(2, 3), self.only(self.advisor_done()).prompt)
+
+    def test_one_consult_per_job_whatever_called_it(self):
+        self.reviews(code="CC")
+        self.write("advice.md", "Earlier advice.\n")
+        self.assertEqual(self.only(self.reviewed(2)).role, "builder")
+
+    def test_last_round_goes_to_needs_human_without_the_advisor(self):
+        self.reviews(code="CCC")
+        self.cli.answer("job", "advance", "004-x", "build", code=1, err="job: round 3 of 3: go to needs-human")
+        self.assertEqual(self.reviewed(3), [])
+        self.assertIn(("job", "advance", "004-x", "needs-human"), self.cli.called("job"))
+
+    def test_without_the_setting_reviews_never_call_it(self):
+        self.use({"tier": "strong", "effort": "high", "gate_failures": 2})
+        self.reviews(code="CC")
+        self.assertEqual(self.only(self.reviewed(2)).role, "builder")
+
+
 class SyncBaseTest(PipelineCase):
     """Builders after round 1 start from a branch the factory synced with the base, outside the sandbox."""
 

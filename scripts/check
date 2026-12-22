@@ -94,16 +94,17 @@ def model_entries(cfg):
 
 
 def advisor_problems(entry):
-    if not isinstance(entry, dict) or set(entry) != {"tier", "effort", "gate_failures"}:
-        return ["advisor: expected an object with tier, effort and gate_failures"]
+    if not isinstance(entry, dict) or set(entry) - {"review_repeats"} != {"tier", "effort", "gate_failures"}:
+        return ["advisor: expected an object with tier, effort and gate_failures, and optionally review_repeats"]
     problems = []
     if entry["tier"] not in TIERS:
         problems.append(f"advisor: tier {entry['tier']!r} isn't one of {', '.join(TIERS)}")
     if entry["effort"] not in CLAUDE_EFFORTS:
         problems.append(f"advisor: effort {entry['effort']!r} isn't one of {', '.join(CLAUDE_EFFORTS)}")
-    n = entry["gate_failures"]
-    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-        problems.append(f"advisor: gate_failures must be an integer of 1 or more, not {n!r}")
+    for key in ("gate_failures", "review_repeats"):
+        n = entry.get(key, 1)
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            problems.append(f"advisor: {key} must be an integer of 1 or more, not {n!r}")
     return problems
 
 
