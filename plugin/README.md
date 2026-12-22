@@ -709,7 +709,9 @@ Rejected bullets are never proposed again.
 
 ## Safety: what stays with you
 
-- **Merging.** Only the approver or you merge, and only after the checks pass
+- **Merging.** The factory merges only the exact commit its last checks ran on.
+  If anyone pushes to the PR in between, the job comes to you instead.
+  Only the approver or you merge, and only after the checks pass
   and the reviewers agree. Merging an escalated PR on GitHub is your approval.
 - **Spending.** Per-job and daily budgets are enforced in code, not left to the
   model.
