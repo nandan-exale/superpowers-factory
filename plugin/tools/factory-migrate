@@ -39,7 +39,8 @@ sys.path.insert(0, str(TOOLS))
 import factory_home  # noqa: E402
 from factory_files import FILES, vendor_dir  # noqa: E402
 
-CARRIED = ("factory/config.json", "factory/checks.sh", "factory/runner-settings.json", "factory/manifest.json")
+CARRIED = ("factory/config.json", "factory/checks.sh", "factory/reproduce.sh", "factory/runner-settings.json",
+           "factory/manifest.json")
 ARCHIVE = Path("jobs-archive") / "from-repo"
 SET_ASIDE = "factory-set-aside"
 IGNORED = ("/factory/jobs/", "/.worktrees/", "factory/jobs/", ".worktrees/")

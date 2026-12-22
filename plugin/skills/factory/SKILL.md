@@ -46,6 +46,7 @@ worktree           → factory/<job-id> from origin/<base>, in <home>/worktrees/
 spec-writer        → spec.md
 builder            → commits; the first push opens a draft PR "Closes #<n>"
 gate (script)      → checks.sh; FAIL → builder gets the log, no reviewers spawned
+                     a bug's test must also fail on the code before the fix (needs reproduce.sh)
                      FAIL, once per job when failed gates reach advisor.gate_failures:
                      the advisor writes advice.md before the builder's next round
 reviewers (routed) → parallel, all finish first; CHANGES → builder → gate → reviewers
@@ -69,6 +70,7 @@ through the scripts. `<home>` is the factory home found above (`$HOME_DIR`);
 ```
 <home>/factory/config.json                     concurrency, rounds, labels, routing, prices
 <home>/factory/checks.sh                       the repo's checks; the gate runs it
+<home>/factory/reproduce.sh                    optional; runs given test files, so the gate can prove a bug's test
 <home>/factory/bin/job                         the only writer of job.json
 <home>/factory/bin/gate                        runs checks.sh in a worktree → round-N/checks.md
 <home>/factory/bin/route                       risk + surfaces → every agent's model and effort
@@ -81,6 +83,7 @@ through the scripts. `<home>` is the factory home found above (`$HOME_DIR`);
 <home>/factory/jobs/<job-id>/spec.md
 <home>/factory/jobs/<job-id>/build.md
 <home>/factory/jobs/<job-id>/round-<N>/checks.md        the gate's verdict for round N
+<home>/factory/jobs/<job-id>/round-<N>/reproduction.log  a bug job's test runs, on the branch and before the fix
 <home>/factory/jobs/<job-id>/round-<N>/review-<r>.md    one per routed reviewer
 <home>/factory/jobs/<job-id>/advice.md                  the advisor's critique, once per job after repeated gate failures or change requests
 <home>/factory/jobs/<job-id>/decision.md                APPROVE or ESCALATE

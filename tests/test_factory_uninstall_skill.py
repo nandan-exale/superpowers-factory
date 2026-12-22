@@ -38,6 +38,7 @@ class HomeStepsTest(unittest.TestCase):
         history = step(5)
         archive = history.index('mv "$HOME_DIR/factory/jobs"/* "$HOME_DIR/jobs-archive"/')
         self.assertLess(history.index('"$HOME_DIR/jobs-archive/checks.sh"'), archive)
+        self.assertLess(history.index('"$HOME_DIR/jobs-archive/reproduce.sh"'), archive)
         self.assertLess(archive, history.index('delete `"$HOME_DIR/factory"`'))
         self.assertIn("still holds anything", history)
         self.assertIn("nothing else in `$HOME_DIR`", " ".join(history.split()))

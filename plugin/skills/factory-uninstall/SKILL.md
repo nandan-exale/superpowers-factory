@@ -45,7 +45,10 @@ in Claude Code. Don't download it yourself.
    and `$HOME_DIR/repo.json`; the jobs are kept. If
    `"$HOME_DIR/factory/checks.sh"` differs from
    `"$VENDOR/factory/checks.sh"`, it holds the project's own checks: copy it
-   to `"$HOME_DIR/jobs-archive/checks.sh"` first and say so. Then:
+   to `"$HOME_DIR/jobs-archive/checks.sh"` first and say so. Copy
+   `"$HOME_DIR/factory/reproduce.sh"`, when there is one, to
+   `"$HOME_DIR/jobs-archive/reproduce.sh"` too: it is always the project's
+   own. Then:
 
    ```bash
    mkdir -p "$HOME_DIR/jobs-archive" && mv "$HOME_DIR/factory/jobs"/* "$HOME_DIR/jobs-archive"/ 2>/dev/null || true

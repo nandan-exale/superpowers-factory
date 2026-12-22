@@ -70,6 +70,13 @@ class MigrateTest(MigrateBase):
         self.assertNotIn(".worktrees", (self.p.root / ".gitignore").read_text())
         self.assertEqual(git(self.p.root, "log", "--oneline").count("\n"), 1, "never commits")
 
+    def test_the_project_s_reproduce_script_moves_too(self):
+        self.p.write("factory/reproduce.sh", "exit 0  # ours\n")
+        self.p.commit_all("add reproduce.sh")
+        res = self.migrate()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((self.target() / "factory/reproduce.sh").read_text(), "exit 0  # ours\n")
+
     def test_refuses_while_a_job_worktree_exists(self):
         (self.p.root / ".worktrees/001-a").mkdir(parents=True)
         res = self.migrate()
