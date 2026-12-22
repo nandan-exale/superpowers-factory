@@ -65,7 +65,10 @@ class PromptsTest(unittest.TestCase):
                          "The gate failed: read round-1/checks.md and checks.log, fix it, push, and update build.md.")
         self.assertEqual(prompts.advise("H", [1, 2]),
                          "H The gate failed in rounds 1, 2. Write advice.md for the next builder round.")
-        self.assertIn("An advisor reviewed the failed gates", prompts.advised("Do X.\n"))
+        self.assertEqual(prompts.advise_reviews("H", {"code": [1, 2], "ui": [1, 2]}),
+                         "H The same reviewers keep asking for changes: reviewer-code (rounds 1, 2), "
+                         "reviewer-ui (rounds 1, 2). Write advice.md for the next builder round.")
+        self.assertIn("An advisor reviewed the earlier rounds", prompts.advised("Do X.\n"))
         self.assertTrue(prompts.advised("Do X.\n").endswith("Do X."))
         self.assertEqual(prompts.changes(1, 2), "Round 1 reviews are in round-1/. Address every VERDICT: CHANGES, "
                                                 "push, and update build.md for round 2.")

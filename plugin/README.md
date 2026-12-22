@@ -113,9 +113,10 @@ agents.
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
 
    A failed gate or a review asking for changes sends the job back to build,
-   up to `max_rounds` times. After `advisor.gate_failures` failed gates (2 by
-   default), a strong-tier `advisor` agent reads the failures once, and its
-   advice goes into the builder's next round.
+   up to `max_rounds` times. After `advisor.gate_failures` failed gates, or
+   when one reviewer asks for changes `advisor.review_repeats` times in a row
+   (both 2 by default), a strong-tier `advisor` agent reads what went wrong,
+   once per job, and its advice goes into the builder's next round.
 4. **Finish.** Every PR the factory sends to the approver or to you carries an
    **evidence block**: files changed, check output, acceptance criteria, each
    reviewer's verdict, and the cost and time spent. Jobs that need you are
