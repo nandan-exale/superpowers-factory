@@ -70,6 +70,7 @@ HOME = Path(__file__).resolve().parents[2]
 FACTORY = HOME / "factory"
 sys.path.insert(0, str(FACTORY / "lib"))
 import layout  # noqa: E402  (factory/lib/layout.py: the repo and worktrees of this install)
+import plan_tasks  # noqa: E402  (factory/lib/plan_tasks.py: a plan's tasks and design documents)
 
 REPO = layout.repo_of(HOME)
 WORKTREES = layout.worktrees_of(HOME)
@@ -950,6 +951,7 @@ PLAN_PATH = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*\.md")
 PLAN_PATH_EXCLUDED = ("factory/", ".worktrees/")
 PLAN_KEYS = {"spec", "plan", "commit", "risk", "surfaces"}
 PLAN_PART_KEYS = {"part", "tasks", "depends"}
+PLAN_FOLDER = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*")
 RISKS = tuple(CONFIG["routing"])
 SURFACES = tuple(CONFIG["surface_reviewers"])
 
@@ -958,6 +960,12 @@ def plan_path_ok(path):
     return (bool(PLAN_PATH.fullmatch(path))
             and not {"..", ""} & set(path.split("/"))
             and not path.startswith(PLAN_PATH_EXCLUDED))
+
+
+def design_path_ok(path):
+    return (bool(PLAN_FOLDER.fullmatch(path))
+            and not {"..", ".", ""} & set(path.split("/"))
+            and not f"{path}/".startswith(PLAN_PATH_EXCLUDED))
 
 
 def parse_plan_block(body):
@@ -974,14 +982,18 @@ def parse_plan_block(body):
         require(key.strip() not in fields, f"duplicate factory-plan key {key.strip()!r}")
         fields[key.strip()] = value.strip()
     required, optional = set(fields) & PLAN_KEYS, set(fields) - PLAN_KEYS
-    require(required == PLAN_KEYS and optional <= PLAN_PART_KEYS,
-            f"factory-plan needs {', '.join(sorted(PLAN_KEYS))} (and optionally part, tasks, depends); "
+    require(required == PLAN_KEYS and optional <= PLAN_PART_KEYS | {"design"},
+            f"factory-plan needs {', '.join(sorted(PLAN_KEYS))} (and optionally design, part, tasks, depends); "
             f"got {', '.join(sorted(fields))}")
     for key in ("spec", "plan"):
         path = fields[key]
         require(plan_path_ok(path),
                 f"{key} must be a relative .md path with no `..`, outside "
                 f"{' and '.join(PLAN_PATH_EXCLUDED)}: {path!r}")
+    if "design" in fields:
+        require(design_path_ok(fields["design"]),
+                f"design must be a relative folder with no `..`, outside "
+                f"{' and '.join(PLAN_PATH_EXCLUDED)}: {fields['design']!r}")
     require(re.fullmatch(r"[0-9a-f]{40}", fields["commit"]),
             f"commit must be a 40-character lowercase hex sha: {fields['commit']!r}")
     require(fields["risk"] in RISKS, f"risk must be one of {', '.join(RISKS)}: {fields['risk']!r}")
@@ -991,6 +1003,8 @@ def parse_plan_block(body):
     unknown = [s for s in surfaces if s not in SURFACES]
     require(not unknown, f"unknown surfaces: {', '.join(unknown)} (allowed: {', '.join(SURFACES)})")
     plan = {**{k: fields[k] for k in PLAN_KEYS}, "surfaces": surfaces}
+    if "design" in fields:
+        plan["design"] = fields["design"]
     plan.update(parse_part(fields))
     return plan
 
@@ -1033,6 +1047,26 @@ def check_plan_commit(plan):
     for key in ("spec", "plan"):
         exists = run(["git", "cat-file", "-e", f"{plan['commit']}:{plan[key]}"], check=False)
         require(exists.returncode == 0, f"{plan[key]} doesn't exist at {plan['commit'][:7]}")
+
+
+def read_design(plan):
+    """The block's design documents at its commit; [] without a `design` folder."""
+    if "design" not in plan:
+        return []
+    listing = run(["git", "ls-tree", "-r", "-l", "-z", plan["commit"], "--", f"{plan['design']}/"]).stdout
+    files = plan_tasks.design_files(listing)
+    problem = plan_tasks.design_problem(plan["design"], files)
+    require(not problem, f"design: {problem}")
+    return files
+
+
+def write_design(plan, files, target):
+    """Copy the design documents into the job folder, byte for byte: contracts needn't be text."""
+    for f in files:
+        path = target / Path(f.path).relative_to(plan["design"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(subprocess.run(["git", "cat-file", "blob", f.sha], cwd=REPO, capture_output=True,
+                                        check=True).stdout)
 
 
 AGENT_ROLES = ("spec-writer", "builder", "approver")
@@ -1152,6 +1186,7 @@ def planned_intake_md(issue_number, plan):
             rest = (f"The parts it depends on ({issue_refs(plan['depends'])}) are already merged on the base branch; "
                     "other parts build the rest of the plan.")
         part = f"\nThis is part {k} of {n}: build only tasks {first}-{last} of {plan['plan_tasks']}. {rest}\n"
+    design = f"- Design documents: `{plan['design']}` at `{short}`, copied to `design/`\n" if "design" in plan else ""
     return (
         "DECISION: ACCEPT\n"
         f"RISK: {plan['risk']}\n"
@@ -1162,6 +1197,7 @@ def planned_intake_md(issue_number, plan):
         "- Planned ahead: the spec and plan were approved before this issue was filed\n"
         f"- Spec: `{plan['spec']}` at `{short}`\n"
         f"- Plan: `{plan['plan']}` at `{short}`\n"
+        f"{design}"
         "- Risk and surfaces were confirmed by a human at handoff\n"
         "\n"
         "## Scope\n"
@@ -2608,32 +2644,56 @@ def cmd_agent(job, role):
     print_setting(f"{job['id']}.{role}", setting)
 
 
-TASK_HEADING = re.compile(r"^### Task \d+", re.M)
+DESIGN_NOTE = """\
+> - The design documents are in `design/` in this job folder. Read them with the plan. They are fixed, and
+>   these copies win over the ones in the worktree.
+"""
+CHECKLIST_NOTE = """\
+> - Don't tick tasks in the repo's file. Record them in build.md, as for any plan.
+> - A task already ticked here was done before this job. Check it, don't redo it.
+> - The acceptance criteria are the spec's acceptance scenarios, functional requirements and success
+>   criteria. For a part, only those its phases deliver.
+> - A success criterion that can only be measured after release isn't one of them. List it in build.md under
+>   `## Deviations` as `For the human: <criterion>`.
+"""
 
 
-def part_plan_text(plan, plan_text):
-    """A part's plan.md: the plan's header and its own tasks, so its agents don't carry the rest."""
+def part_note(plan, total):
+    """`This part's copy of the plan: …`, or nothing for a whole plan."""
     if "part" not in plan:
-        return plan_text
-    starts = [m.start() for m in TASK_HEADING.finditer(plan_text)]
+        return ""
     first, last = plan["tasks"]
-    ends = starts[1:] + [len(plan_text)]
-    tasks = "".join(plan_text[starts[i]:ends[i]] for i in range(first - 1, last))
     merged = (f"; the parts it depends on ({issue_refs(plan['depends'])}) are already on the base branch"
               if plan["depends"] else "")
-    note = (f"> This part's copy of the plan: only tasks {first}-{last} of {len(starts)}. "
-            f"The full plan is `{plan['plan']}` at {plan['commit'][:12]}{merged}.\n\n")
-    return plan_text[:starts[0]] + note + tasks
+    return (f"> This part's copy of the plan: only tasks {first}-{last} of {total}. "
+            f"The full plan is `{plan['plan']}` at {plan['commit'][:12]}{merged}.\n")
+
+
+def job_plan_text(plan, plan_text):
+    """The job's plan.md: the approved plan, cut to a part's own tasks so its agents don't carry the rest, and
+    a note on top when it has design documents or a checklist's tasks."""
+    tasks = plan_tasks.read(plan_text)
+    part = part_note(plan, tasks.total)
+    if tasks.kind == "checklist":
+        body = plan_tasks.cut_checklist(plan_text, *plan["tasks"]) if part else plan_text
+        top = f"{part}>\n" if part else ""
+        rules = (DESIGN_NOTE if "design" in plan else "") + CHECKLIST_NOTE
+        return f"{top}> How the factory builds this plan:\n{rules}\n{body}"
+    note = f"{DESIGN_NOTE}\n" if "design" in plan else ""
+    if not part:
+        return note + plan_text
+    header, own = plan_tasks.cut_headings(plan_text, *plan["tasks"])
+    return f"{note}{header}{part}\n{own}"
 
 
 def check_part(plan, plan_text, issue, jobs):
     """Refuse part `issue` when its range is past the plan or any of its dependencies hasn't merged."""
     if "part" not in plan:
         return
-    total = len(TASK_HEADING.findall(plan_text))
-    first, last = plan["tasks"]
-    require(last <= total, f"tasks {first}-{last} is past the plan's {total} tasks")
-    plan["plan_tasks"] = total
+    tasks = plan_tasks.read(plan_text)
+    problem = plan_tasks.range_problem(tasks, *plan["tasks"])
+    require(not problem, problem)
+    plan["plan_tasks"] = tasks.total
     states = dependency_states(issue, plan["depends"], jobs)
     if len(states) == 1:
         # A linear chain's messages, which name the previous part.
@@ -2665,6 +2725,7 @@ def cmd_planned(job):
         plan = parse_plan_block(issue["body"])
         check_plan_commit(plan)
         plan_text = run(["git", "show", f"{plan['commit']}:{plan['plan']}"]).stdout
+        design = read_design(plan)
         check_part(plan, plan_text, job["issue"], {j["issue"]: j for j in read_jobs()})
     except Refused as e:
         escalate(job, f"The handoff block was refused: {e}\n\n"
@@ -2674,9 +2735,11 @@ def cmd_planned(job):
         print(f"PLANNED: REFUSED {e}")
         return
     (d / "spec.md").write_text(run(["git", "show", f"{plan['commit']}:{plan['spec']}"]).stdout)
-    (d / "plan.md").write_text(part_plan_text(plan, plan_text))
+    (d / "plan.md").write_text(job_plan_text(plan, plan_text))
+    write_design(plan, design, d / "design")
     (d / "intake.md").write_text(planned_intake_md(job["issue"], plan))
-    job = {**sync(job), "planned": True, "plan_paths": [plan["spec"], plan["plan"]],
+    fixed = [plan["spec"], plan["plan"], *([f"{plan['design']}/*"] if "design" in plan else [])]
+    job = {**sync(job), "planned": True, "plan_paths": fixed,
            "agents": route_agents(plan["risk"], plan["surfaces"])}
     if "part" in plan:
         k, n = plan["part"]
