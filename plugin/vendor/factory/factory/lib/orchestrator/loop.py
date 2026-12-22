@@ -19,6 +19,24 @@ LOG_TAIL = 40
 LIMIT_WAIT = timedelta(hours=1)  # when a usage limit names no reset time
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 STOP_SECONDS = 10  # between SIGTERM and SIGKILL for an agent past its time limit
+RUN_MINUTES = {"builder": 90, "default": 45}  # used for whatever config.json `run_minutes` leaves out
+
+
+def run_minutes(cfg):
+    """config.json `run_minutes` over the built-in limits: minutes per role, `default` for the rest, None for no limit."""
+    return {**RUN_MINUTES, **cfg.get("run_minutes", {})}
+
+
+def run_minutes_problems(cfg, roles):
+    """What's wrong with config.json `run_minutes`; `roles` are the installed agents."""
+    conf = cfg.get("run_minutes", {})
+    if not isinstance(conf, dict):
+        return ["run_minutes must be an object of minutes per agent role, plus default"]
+    problems = [f"run_minutes.{key} isn't an agent role or default" for key in conf
+                if key != "default" and key not in roles]
+    problems += [f"run_minutes.{key} must be a positive integer or null, not {v!r}" for key, v in conf.items()
+                 if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v <= 0)]
+    return problems
 
 
 def utc(fmt=UTC_FORMAT):
