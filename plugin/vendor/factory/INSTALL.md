@@ -66,6 +66,7 @@ factory/lib/layout.py
 factory/lib/secretscan.py
 factory/lib/reporting.py
 factory/lib/review_page.py
+factory/lib/reproduction.py
 factory/lib/session_learnings.py
 factory/lib/state_hash.py
 factory/dashboard.html
