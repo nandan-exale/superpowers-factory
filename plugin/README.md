@@ -135,7 +135,7 @@ your own template, or by hand), as long as:
 
 - **They're Markdown files in the repo**, at any path relative to the root,
   outside `factory/`, with no `..`. For example
-  `specs/001-csv-export/plan.md` or `.kiro/specs/csv-export/tasks.md`. One
+  `specs/001-csv-export/tasks.md` or `.kiro/specs/csv-export/tasks.md`. One
   file can serve as both spec and plan.
 - **They're committed and pushed** to your base branch. The issue pins the
   commit, so later edits don't reach the job.
@@ -147,7 +147,8 @@ your own template, or by hand), as long as:
   ````markdown
   ```factory-plan
   spec: specs/001-csv-export/spec.md
-  plan: specs/001-csv-export/plan.md
+  plan: specs/001-csv-export/tasks.md
+  design: specs/001-csv-export
   commit: <full 40-character sha on the base branch>
   risk: medium
   surfaces: [ui]
@@ -155,11 +156,19 @@ your own template, or by hand), as long as:
   ````
 
   `risk` is `low`, `medium` or `high`. `surfaces` lists `ui`, `security`,
-  both or neither (`[]`).
+  both or neither (`[]`). `design` is optional: a folder of documents the plan
+  relies on, at most 50 files and 2 MB. The agents get a copy, and a job that
+  edits one fails its checks.
+
+**Spec Kit:** hand off the feature's `spec.md` and `tasks.md`, with its folder
+as `design`. Its `plan.md` holds the technical approach, not the tasks. If you
+keep project rules in `.specify/memory/constitution.md`, link that file from
+your AGENTS.md so every agent reads it.
 
 The builder carries out the plan in order, whatever its format. Only
-[splitting a large plan into parts](#everyday-use) needs each task to start
-with a `### Task N` heading, which is how the factory counts tasks.
+[splitting a large plan into parts](#everyday-use) needs tasks the factory can
+count: a `### Task N` heading for each, or Spec Kit's `- [ ] T001` lines under
+`## Phase` headings.
 
 ---
 
@@ -328,7 +337,10 @@ button for the rest. Finished cards hide their round rows; the drawer keeps them
 
 **Large plans.** When a plan has more tasks than
 `handoff.max_tasks_per_part` (8 by default), `/factory-handoff` proposes
-splitting it into parts and files one issue per part, in order. Each part is
+splitting it into parts and files one issue per part, in order. Spec Kit plans
+have smaller tasks, so they have their own limit,
+`handoff.max_checklist_tasks_per_part` (20 by default), and split only between
+phases. Each part is
 its own PR, carrying out only its task range. A part's `factory-plan` block
 names the issues it builds on with `depends`, which may list several
 (`depends: #41, #43`) or, after part 1, be left out. A part waits
