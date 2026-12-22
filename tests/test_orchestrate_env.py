@@ -1,3 +1,4 @@
+import io
 import os
 import signal
 import tempfile
@@ -23,8 +24,10 @@ class OrchestrateEnvTest(unittest.TestCase):
         seen = self.seen
 
         class RecordingLoop:
-            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None, concurrency=1):
+            def __init__(self, cli, pipeline, runtime, say=print, agent_env=None, concurrency=1,
+                         limits=None):
                 seen["agent_env"] = dict(agent_env or {})
+                seen["limits"] = limits
 
             def run(self, issue):
                 seen["environ"] = dict(os.environ)
@@ -50,6 +53,18 @@ class OrchestrateEnvTest(unittest.TestCase):
         for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                      "OPENAI_API_KEY", "CODEX_API_KEY", "CURSOR_API_KEY"):
             os.environ.pop(name, None)
+
+    def test_the_loop_gets_the_run_limits_in_seconds(self):
+        with mock.patch.dict(CONFIG, {"run_minutes": {"builder": None, "default": 2}}):
+            self.assertEqual(self.orch.main(["run"]), 0)
+        self.assertEqual(self.seen["limits"], {"builder": None, "default": 120})
+
+    def test_a_bad_run_limit_starts_nothing(self):
+        with mock.patch.dict(CONFIG, {"run_minutes": {"builder": "90"}}), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(self.orch.main(["run"]), 1)
+        self.assertIn("run_minutes.builder must be a positive integer or null", err.getvalue())
+        self.assertNotIn("limits", self.seen)
 
     def test_agents_get_only_the_runtime_s_own_credential(self):
         env = {"OPENAI_API_KEY": "sk-test", "ANTHROPIC_API_KEY": "leak", "ANTHROPIC_PROVIDER_KEY": "leak"}

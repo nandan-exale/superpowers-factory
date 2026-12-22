@@ -1,12 +1,11 @@
 import contextlib
 import io
-import subprocess
 import tempfile
-import types
 import unittest
 from pathlib import Path
 
 from factory_project import FactoryProject, git
+from merge_fakes import HEAD, fake_git, passing_gate
 
 AGENTS = {
     "spec-writer": {"model": "opus", "effort": "high"},
@@ -49,7 +48,7 @@ class PrFeedbackTestCase(unittest.TestCase):
                 login = (editors or {}).get(node)
                 return {"data": {"node": {"editor": {"login": login} if login else None}}}
             if args[:2] == ("pr", "view"):
-                return {"state": "OPEN", "isDraft": False}
+                return {"state": "OPEN", "isDraft": False, "headRefOid": HEAD}
             if args[:2] == ("issue", "list"):
                 return list(issues)
             raise AssertionError(f"unexpected gh_json{args}")
@@ -291,9 +290,8 @@ class FlowTest(PrFeedbackTestCase):
 
     def test_merge_rechecks_comments_just_before_merging(self):
         self.set_state(stage="approve", round=1)
-        ok = subprocess.CompletedProcess([], 0, "", "")
-        self.job.git = lambda job, *args, check=True: ok
-        self.job.subprocess = types.SimpleNamespace(run=lambda *args, **kwargs: ok)
+        self.job.git = fake_git()
+        self.job.subprocess = passing_gate(self.d)
         reads = []
 
         def gh_api_list(path):

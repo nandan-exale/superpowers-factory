@@ -37,7 +37,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 import layout  # noqa: E402
 import runtimes  # noqa: E402
 from orchestrator.jobcli import JobCli  # noqa: E402
-from orchestrator.loop import Loop  # noqa: E402
+from orchestrator.loop import Loop, run_minutes, run_minutes_problems  # noqa: E402
 from orchestrator.pipeline import Pipeline  # noqa: E402
 
 REPO = layout.repo_of(HOME)
@@ -129,6 +129,11 @@ def main(argv):
     # `lock` stays open, and locked, until the process ends: the OS releases it even on SIGKILL.
     cli = JobCli(REPO, FACTORY)
     cfg = cli.config()
+    problems = run_minutes_problems(cfg, {p.stem for p in (FACTORY / "agents").glob("*.md")})
+    if problems:
+        print(f"orchestrate: factory/config.json: {'; '.join(problems)}", file=sys.stderr)
+        return 1
+    limits = {role: minutes and minutes * 60 for role, minutes in run_minutes(cfg).items()}
     name = cfg.get("runtime", "claude")
     # Agents get their runtime's credential back in their own environment; job, gate, gh, git and their
     # hooks never see any of them, and other runtimes' keys are dropped.
@@ -139,7 +144,7 @@ def main(argv):
         print(f"orchestrate: {runtime.BINARY} not found on PATH; install it, then run again", file=sys.stderr)
         return 1
     loop = Loop(cli, Pipeline(cli, say=say, caps=runtime.CAPS), runtime, say=say, agent_env=agent_env,
-                concurrency=cfg.get("concurrency", 1))
+                concurrency=cfg.get("concurrency", 1), limits=limits)
 
     def on_sigterm(signum, frame):
         loop.stop()

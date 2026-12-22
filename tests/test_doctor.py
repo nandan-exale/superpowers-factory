@@ -84,6 +84,27 @@ class DoctorTest(DoctorCase):
         (self.p.factory / "manifest.json").unlink()
         self.assertFails("files", "factory/manifest.json missing")
 
+    def run_minutes(self, value):
+        def change(text):
+            return json.dumps({**json.loads(text), "run_minutes": value})
+        self.edit("factory/config.json", change)
+        return self.doctor("--fast").stdout
+
+    def test_a_bad_run_limit_fails(self):
+        out = self.run_minutes({"builder": 0, "bilder": 5})
+        self.assertIn("FAIL config: ", out)
+        self.assertIn("run_minutes.builder must be a positive integer or null, not 0", out)
+        self.assertIn("run_minutes.bilder isn't an agent role or default", out)
+
+    def test_a_run_limit_that_cannot_help_warns(self):
+        out = self.run_minutes({"builder": 120, "default": None})
+        self.assertIn("run_minutes.builder (120) isn't below runner.max_minutes (120)", out)
+        self.assertIn("run_minutes.default is null: a stuck agent is never stopped", out)
+        self.assertNotIn("FAIL config", out)
+
+    def test_the_default_run_limits_are_fine(self):
+        self.assertNotIn("run_minutes", self.doctor("--fast").stdout)
+
     def test_missing_budgets_fails(self):
         def change(text):
             cfg = json.loads(text)

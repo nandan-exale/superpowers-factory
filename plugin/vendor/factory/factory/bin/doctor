@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the chec
 import layout  # noqa: E402
 import runtimes  # noqa: E402
 import state_hash  # noqa: E402
+from orchestrator.loop import run_minutes, run_minutes_problems  # noqa: E402
 
 REPO = layout.repo_of(HOME)
 IS_HOME = layout.is_home(HOME)
@@ -71,6 +72,21 @@ def model_entries(cfg):
             yield f"surface_reviewers.{surface}.{role}", entry
 
 
+def run_minutes_checks(cfg):
+    bad = run_minutes_problems(cfg, AGENTS)
+    if bad:
+        return [fail(text) for text in bad]
+    tick = (cfg.get("runner") or {}).get("max_minutes")
+    problems = []
+    for role, minutes in run_minutes(cfg).items():
+        if minutes is None:
+            problems.append(warn(f"run_minutes.{role} is null: a stuck agent is never stopped"))
+        elif isinstance(tick, int) and minutes >= tick:
+            problems.append(warn(f"run_minutes.{role} ({minutes}) isn't below runner.max_minutes ({tick}): "
+                                 "the runner would stop the whole run first"))
+    return problems
+
+
 def check_config():
     cfg = json.loads((FACTORY / "config.json").read_text(encoding="utf-8"))
     problems = []
@@ -107,6 +123,7 @@ def check_config():
             v = budget.get(key)
             if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v <= 0):
                 problems.append(fail(f"budgets.{key} must be a positive integer or null, not {v!r}"))
+    problems += run_minutes_checks(cfg)
     learning = cfg.get("learning")
     if not isinstance(learning, dict):
         problems.append(fail("learning missing; expected threshold, window_days and tags"))

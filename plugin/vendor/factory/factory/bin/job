@@ -2390,6 +2390,20 @@ def sync_main():
         print(f"NOTE: main checkout not pulled: {e}")
 
 
+HEAD_WAIT_SECONDS = 30  # GitHub can take a moment to show a push on the PR
+HEAD_POLL_SECONDS = 2
+
+
+def wait_for_head(job, commit):
+    """The PR's head once it is `commit`, or whatever it still is after HEAD_WAIT_SECONDS."""
+    deadline = time.monotonic() + HEAD_WAIT_SECONDS
+    while True:
+        head = gh_json("pr", "view", str(job["pr"]), "--json", "headRefOid")["headRefOid"]
+        if head == commit or time.monotonic() >= deadline:
+            return head
+        time.sleep(HEAD_POLL_SECONDS)
+
+
 def cmd_merge(job):
     p = paused()
     require(not p, f"the queue is paused: {p['reason'] if p else ''}; run {layout.command(HOME, 'bin/job resume')} first")
@@ -2473,15 +2487,22 @@ def cmd_merge(job):
     if gate.returncode != 0:
         return fail(f"The gate failed after syncing with {BASE}. "
                     f"See round-{job['round']}/merge-checks.md.\n\n{gate.stdout.strip()}")
+    commit = header(round_dir(job) / "merge-checks.md").get("COMMIT")
+    head = git(job, "rev-parse", "HEAD").stdout.strip()
+    if not commit or commit != head:
+        return fail(f"The merge gate checked {(commit or 'unknown')[:7]}, but the worktree is at {head[:7]}.")
     try:
         git(job, "push", "origin", job["branch"])
+        head = wait_for_head(job, commit)
+        if head != commit:
+            return fail(f"PR head is {head[:7]}, not the checked commit {commit[:7]}; review the new commits.")
         if gh_json("pr", "view", str(job["pr"]), "--json", "isDraft")["isDraft"]:
             gh("pr", "ready", str(job["pr"]))
         # Syncing and the gate take minutes; a comment may have landed meanwhile.
         late = pr_comments(job)
         if not late:
             publish_evidence(job)  # the approver's cost wasn't in the first one
-            gh("pr", "merge", str(job["pr"]), f"--{CONFIG['merge_method']}")
+            gh("pr", "merge", str(job["pr"]), f"--{CONFIG['merge_method']}", "--match-head-commit", commit)
     except Refused as e:
         return fail(f"The merge failed:\n\n```\n{e}\n```")
     if late:

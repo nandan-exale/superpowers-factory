@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from budget_case import BudgetCase
+from merge_fakes import HEAD, fake_git, passing_gate
 
 GATE_MD = """GATE: PASS
 COMMIT: 6c404148
@@ -106,16 +107,16 @@ class MergeTest(BudgetCase):
         self.advance("approve")
 
     def merge(self):
-        ok = types.SimpleNamespace(returncode=0, stdout="", stderr="")
-        self.job.git = lambda job, *a, **k: ok
-        self.job.subprocess = types.SimpleNamespace(run=lambda *a, **k: ok)
+        self.job.git = fake_git()
+        self.job.subprocess = passing_gate(self.d)
         self.job.gh_api_list = lambda path: []
         self.job.pr_comments = lambda job: []
         merged = []
 
         def gh_json(*args):
             if args[:2] == ("pr", "view"):
-                return {"state": "MERGED" if merged else "OPEN", "isDraft": False, "body": self.pr_body}
+                return {"state": "MERGED" if merged else "OPEN", "isDraft": False, "body": self.pr_body,
+                        "headRefOid": HEAD}
             return self.fake_gh_json(*args)
         self.job.gh_json = gh_json
         record = self.job.gh

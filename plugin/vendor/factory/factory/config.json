@@ -2,6 +2,7 @@
   "concurrency": 3,
   "max_rounds": 3,
   "budgets": { "job_usd": 25, "job_hours": 6, "daily_usd": 100, "job_runs": null, "daily_runs": null },
+  "run_minutes": { "builder": 90, "default": 45 },
   "learning": {
     "threshold": 3,
     "window_days": 30,
