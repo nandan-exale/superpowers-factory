@@ -1087,13 +1087,15 @@ def agent_setting(where, setting):
 
 
 def advisor_setting(setting):
-    """config.json `advisor`: a {tier, effort} setting plus gate_failures, the failed gates that call it in."""
-    require(isinstance(setting, dict) and set(setting) == {"tier", "effort", "gate_failures"},
-            f"advisor must be {{tier, effort, gate_failures}}, got {setting!r}")
-    n = setting["gate_failures"]
-    require(isinstance(n, int) and not isinstance(n, bool) and n >= 1,
-            f"advisor.gate_failures must be an integer of 1 or more, got {n!r}")
-    return agent_setting("advisor", {k: v for k, v in setting.items() if k != "gate_failures"})
+    """config.json `advisor`: a {tier, effort} setting plus what calls it in: gate_failures (failed gates) and,
+    optionally, review_repeats (CHANGES in a row from one reviewer)."""
+    require(isinstance(setting, dict) and set(setting) - {"review_repeats"} == {"tier", "effort", "gate_failures"},
+            f"advisor must be {{tier, effort, gate_failures}} and optionally review_repeats, got {setting!r}")
+    counts = {k: v for k, v in setting.items() if k not in ("tier", "effort")}
+    for key, n in counts.items():
+        require(isinstance(n, int) and not isinstance(n, bool) and n >= 1,
+                f"advisor.{key} must be an integer of 1 or more, got {n!r}")
+    return agent_setting("advisor", {k: v for k, v in setting.items() if k not in counts})
 
 
 def resolve_setting(where, setting):

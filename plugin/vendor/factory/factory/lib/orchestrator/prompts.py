@@ -61,8 +61,14 @@ def advise(head, rounds):
     return f"{head} The gate failed in rounds {names}. Write advice.md for the next builder round."
 
 
+def advise_reviews(head, repeats):
+    """repeats: {reviewer: the rounds in a row it asked for changes}."""
+    who = ", ".join(f"reviewer-{r} (rounds {', '.join(map(str, rounds))})" for r, rounds in repeats.items())
+    return f"{head} The same reviewers keep asking for changes: {who}. Write advice.md for the next builder round."
+
+
 def advised(text):
-    return f"An advisor reviewed the failed gates and gave this advice for this round:\n\n{text.strip()}"
+    return f"An advisor reviewed the earlier rounds and gave this advice for this round:\n\n{text.strip()}"
 
 
 def changes(prev, n):

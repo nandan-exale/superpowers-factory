@@ -3,6 +3,7 @@ through factory/bin/job, gate and route; this module reads job.json and the agen
 
 import re
 from dataclasses import dataclass, replace
+from itertools import takewhile
 from pathlib import Path
 
 from orchestrator import prompts
@@ -146,6 +147,31 @@ class Pipeline:
                 rounds.append(int(n))
         return sorted(rounds)
 
+    def repeated_reviews(self, job_id, least):
+        """{reviewer: rounds} for reviewers whose latest `least` or more reviews in a row all say CHANGES.
+        A round that reviewer didn't review (a failed gate) neither counts nor resets the count."""
+        verdicts = {}
+        for path in self.folder(job_id).glob("round-*/review-*.md"):
+            n = path.parent.name.removeprefix("round-")
+            if n.isdigit():
+                verdicts.setdefault(path.stem.removeprefix("review-"), {})[int(n)] = header_field(path, "VERDICT")
+        repeats = {}
+        for reviewer, by_round in sorted(verdicts.items()):
+            last = list(takewhile(lambda n: by_round[n] == "CHANGES", sorted(by_round, reverse=True)))
+            if len(last) >= least:
+                repeats[reviewer] = last[::-1]
+        return repeats
+
+    def advisor(self, job_id, why, prompt):
+        """Consult the advisor, holding the builder's prompt text until advice.md is written."""
+        self.pending[job_id] = why
+        job = self.cli.state(job_id)
+        return [self.make(job_id, "advisor", prompt(self.head(job)), job["worktree"], ("advice.md",))]
+
+    def advised(self, job_id):
+        """One consult per job, whatever called it in."""
+        return (self.folder(job_id) / "advice.md").exists()
+
     def pr_feedback(self, job_id):
         line = self.run("pr-feedback", job_id).strip().splitlines()[-1:] or [""]
         text = line[0].removeprefix("PR-FEEDBACK:").strip()
@@ -269,11 +295,8 @@ class Pipeline:
         why = " ".join([prompts.gate_failed(prev), *([prompts.pr_comments(files)] if files else [])])
         rule = self.cfg.get("advisor")
         failed = self.failed_rounds(job_id) if rule else []
-        if rule and len(failed) >= rule["gate_failures"] and not (self.folder(job_id) / "advice.md").exists():
-            job = self.cli.state(job_id)
-            self.pending[job_id] = why
-            return [self.make(job_id, "advisor", prompts.advise(self.head(job), failed), job["worktree"],
-                              ("advice.md",))]
+        if rule and len(failed) >= rule["gate_failures"] and not self.advised(job_id):
+            return self.advisor(job_id, why, lambda head: prompts.advise(head, failed))
         return self.builder(job_id, why)
 
     def merge(self, job_id):
@@ -387,7 +410,8 @@ class Pipeline:
             return self.again(done.spawn, "advice.md is missing or empty; write it to the job folder.")
         why = self.pending.pop(job_id, None)
         if why is None:
-            why = prompts.gate_failed(self.cli.state(job_id)["round"] - 1)
+            n = self.cli.state(job_id)["round"]
+            why = prompts.gate_failed(n - 1) if n - 1 in self.failed_rounds(job_id) else prompts.changes(n - 1, n)
         return self.builder(job_id, f"{why} {prompts.advised(text)}")
 
     def after_reviews(self, job_id, dones):
@@ -403,6 +427,10 @@ class Pipeline:
         except Refused as e:
             return self.review_refused(job_id, dones, str(e))
         why = " ".join([prompts.changes(prev, prev + 1), *([prompts.pr_comments(files)] if files else [])])
+        least = (self.cfg.get("advisor") or {}).get("review_repeats")
+        repeats = self.repeated_reviews(job_id, least) if least and not self.advised(job_id) else {}
+        if repeats:
+            return self.advisor(job_id, why, lambda head: prompts.advise_reviews(head, repeats))
         return self.builder(job_id, why)
 
     def review_refused(self, job_id, dones, why):
