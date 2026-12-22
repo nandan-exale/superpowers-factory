@@ -24,6 +24,11 @@ class HandoffSkillTest(unittest.TestCase):
                        "depends: #<previous part's issue>", "(part <k>/<n>)", "one issue per part, in order"):
             self.assertIn(needle, text)
 
+    def test_hands_off_spec_kit_features(self):
+        for needle in ("`tasks.md`", "design: <folder>", "`phase:`", "`unchecked:`", "`ticked:`", "`unsplittable:`",
+                       "`no-design:`", "handoff.max_checklist_tasks_per_part"):
+            self.assertIn(needle, SKILL)
+
 
 if __name__ == "__main__":
     unittest.main()
