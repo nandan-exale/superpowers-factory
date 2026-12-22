@@ -10,7 +10,7 @@ from pathlib import Path
 from installed_project import LABELS, VENDOR, InstalledProject, installed_script
 
 CHECK_NAMES = ("config", "runtime", "agents", "files", "gitignore", "stop-hook", "claude-md", "agents-md", "labels", "paused",
-               "runner")
+               "superpowers", "runner")
 # Prints $FAKE_<NAME>_VERSION for --version and exits $FAKE_<NAME>_EXIT (default 0).
 FAKE_CLI = """#!{python}
 import os, sys
@@ -151,6 +151,19 @@ class DoctorTest(DoctorCase):
 
     def test_claude_runtime_passes_without_warnings(self):
         self.assertIn("PASS runtime\n", self.doctor("--fast").stdout)
+
+    def test_builder_without_superpowers_warns(self):
+        (self.p.claude_config / "settings.json").unlink()
+        res = self.doctor("--fast")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("WARN superpowers: ", res.stdout)
+
+    def test_superpowers_is_only_checked_for_a_local_claude(self):
+        (self.p.claude_config / "settings.json").unlink()
+        self.assertNotIn("WARN superpowers", self.doctor("--fast", "--ci").stdout)
+        self.use_runtime("codex")
+        self.fake_cli("codex", "codex-cli 0.142.5")
+        self.assertNotIn("WARN superpowers", self.doctor("--fast").stdout)
 
     def test_runtime_without_cost_and_run_caps_warns(self):
         self.use_runtime("cursor", job_runs=None)
