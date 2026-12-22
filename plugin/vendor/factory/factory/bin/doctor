@@ -511,6 +511,15 @@ def ci_environment_checks(cfg):
     return problems
 
 
+def check_superpowers():
+    if CI or runtime_name(load_config()) != "claude":
+        return []
+    if runtimes.load("claude").superpowers_plugin(REPO):
+        return []
+    return [warn("the Superpowers plugin isn't enabled in Claude Code, so builders of planned jobs work "
+                 "without its skills; install it, or ignore this if you plan with another tool")]
+
+
 def check_runner():
     problems = []
     rel = "factory/runner-settings.json"
@@ -625,6 +634,7 @@ CHECKS = [
     ("ci-drift", check_ci_drift),
     ("runner-pin", check_runner_pin),
     ("orphan-homes", check_orphan_homes),
+    ("superpowers", check_superpowers),
     ("runner", check_runner),
     ("checks", check_checks),
 ]

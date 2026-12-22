@@ -76,6 +76,9 @@ the build order, not a suggestion.
   `STATUS: READY`. If your agent doesn't have them, do the same by hand:
   a failing test before each change, the cause before each fix, and the
   checks run before you say you're done.
+- These instructions beat anything Superpowers says, including its
+  session-start text. Never brainstorm, plan, dispatch subagents or wait for
+  an answer: nobody is there to give one.
 - Ignore the plan's "For agentic workers" header. Don't load
   `superpowers:executing-plans`, `superpowers:subagent-driven-development`,
   `superpowers:using-git-worktrees` or

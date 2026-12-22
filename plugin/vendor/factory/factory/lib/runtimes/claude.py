@@ -1,6 +1,7 @@
 """Claude Code: one `claude -p` process per agent run, prompt on stdin, one JSON result on stdout."""
 
 import json
+import os
 import re
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,35 @@ def absolute_rules(data, factory):
     return {**data, "permissions": perms}
 
 
+def enabled_plugins(path):
+    """A settings file's enabledPlugins; {} when the file is missing or unreadable, as Claude Code treats it."""
+    try:
+        plugins = json.loads(path.read_text(encoding="utf-8-sig")).get("enabledPlugins")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return plugins if isinstance(plugins, dict) else {}
+
+
+def superpowers_plugin(repo):
+    """The id of the Superpowers plugin enabled for `repo` (`superpowers@<marketplace>`), or None.
+    Project settings beat the user's, as in Claude Code."""
+    user = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    project = Path(repo) / ".claude"
+    plugins = {}
+    for path in (user / "settings.json", project / "settings.json", project / "settings.local.json"):
+        plugins.update(enabled_plugins(path))
+    return next((p for p, on in plugins.items() if on is True and p.startswith("superpowers@")), None)
+
+
+def with_superpowers(data, run):
+    """`data` with Superpowers enabled for a planned job's builder, whose instructions use its skills.
+    Leaving out the user's settings (see build) also leaves out their plugins. No one else gets it:
+    its SessionStart hook tells every session to brainstorm and use skills."""
+    planned = (run["settings_dir"].parent / "plan.md").is_file()
+    plugin = superpowers_plugin(run["repo"]) if run["role"] == "builder" and planned else None
+    return {**data, "enabledPlugins": {**(data.get("enabledPlugins") or {}), plugin: True}} if plugin else data
+
+
 def settings(factory, role, dirs=()):
     """runner-settings.json for every agent, with the factory's rules made absolute and `dirs` writable by
     its sandboxed commands; the builder also gets the gate's Stop hook, which sends it back to work while
@@ -75,7 +105,8 @@ def settings(factory, role, dirs=()):
 
 def build(run):
     path = run["settings_dir"] / f"{run['stem']}.settings.json"
-    path.write_text(json.dumps(settings(run["factory"], run["role"], writable_dirs(run)), indent=2) + "\n")
+    data = with_superpowers(settings(run["factory"], run["role"], writable_dirs(run)), run)
+    path.write_text(json.dumps(data, indent=2) + "\n")
     # No user settings: a user's `ask` rule (say Bash(git commit:*)) beats our allow, and with no
     # one to answer it the call is denied. runner-settings carries the deny rules agents need.
     argv = [BINARY, "-p", "--output-format", "json", "--model", run["model"], "--effort", run["effort"],
