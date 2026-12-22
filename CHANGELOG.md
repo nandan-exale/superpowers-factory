@@ -3,6 +3,74 @@
 All notable changes to superpowers-factory. Newest first. `scripts/release`
 adds each new section.
 
+## [1.2.0] - 2026-12-22
+
+### Added
+
+- consult the advisor when a reviewer keeps asking for changes
+- stop an agent that runs past its time limit
+- add run_minutes limits to the config
+- merge only the commit the gate checked
+- read the reproduction test a builder declares
+- install the reproduction library, refresh known hashes
+- prove bug tests in the gate
+- show the reproduction verdict in the PR evidence
+- tell the builder, reviewer and approver about the reproduction gate
+- protect reproduce.sh and warn when it is missing
+- carry reproduce.sh through install, move and uninstall
+- read Spec Kit task lists
+- install the plan task reader
+- build Spec Kit plans with their design documents
+- add a part cap for checklist plans
+- check Spec Kit features before handoff
+- hand off Spec Kit features
+
+### Fixed
+
+- load Superpowers for builders of planned jobs
+- check review findings before acting on them
+- refuse a design document that would land outside design/
+
+### Changed
+
+- chore: move software factory out of the repo
+- Merge pull request #121 from nandan-exale/chore/move-factory-out-of-repo
+- test: cover Superpowers loading, refresh known hashes
+- test: cover disputed and repeated review findings, refresh known hashes
+- Merge pull request #122 from nandan-exale/fix/builder-superpowers-skills
+- Merge pull request #123 from nandan-exale/feat/sharpen-agent-prompts
+- test: cover the advisor's review trigger, document it, refresh known hashes
+- Merge pull request #124 from nandan-exale/feat/advisor-review-trigger
+- docs: add specs and plans for run limits, the reproduction gate and Spec Kit handoff
+- Merge pull request #125 from nandan-exale/docs/factory-plans-2026-12-22
+- chore: refresh known hashes
+- test: cover the agent time limit
+- chore: refresh known hashes
+- test: cover the run_minutes setting
+- docs: describe the run limits
+- chore: refresh known hashes
+- test: cover the pinned merge
+- docs: say which commit the factory merges
+- Merge pull request #129 from nandan-exale/factory/039-add-a-run-limit
+- test: cover the reproduction gate, refresh known hashes
+- test: cover the reproduction evidence line, refresh known hashes
+- test: cover the reproduction prompts, refresh known hashes
+- test: cover the reproduce.sh rules, refresh known hashes
+- docs(vendor): say how to write reproduce.sh
+- Merge pull request #130 from nandan-exale/factory/040-prove-bug-tests-in
+- chore: refresh known hashes
+- test: cover both task formats
+- chore: refresh known hashes
+- test: cover Spec Kit plans and design documents
+- chore: refresh known hashes
+- test: cover the checklist cap
+- test: cover Spec Kit handoff checks
+- docs: describe the Spec Kit handoff
+- chore: refresh known hashes
+- docs(vendor): list plan_tasks.py in the install guide
+- test: cover the design path guard and the install guide's file list
+- Merge pull request #131 from nandan-exale/factory/041-hand-off-spec-kit
+
 ## [1.1.0] - 2026-12-18
 
 ### Added
