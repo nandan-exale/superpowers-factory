@@ -120,5 +120,23 @@ class RunLimitTest(LoopCase):
         self.assertEqual({job: dones[0].ok for job, dones in self.pipe.finished}, {"004-x": False, "005-y": True})
 
 
+class RunMinutesConfigTest(unittest.TestCase):
+    ROLES = ("builder", "approver")
+
+    def test_the_built_in_limits_fill_what_config_leaves_out(self):
+        self.assertEqual(loop_mod.run_minutes({}), {"builder": 90, "default": 45})
+        self.assertEqual(loop_mod.run_minutes({"run_minutes": {"default": None}}), {"builder": 90, "default": None})
+
+    def test_problems(self):
+        def problems(value):
+            return loop_mod.run_minutes_problems({"run_minutes": value}, self.ROLES)
+        self.assertEqual(loop_mod.run_minutes_problems({}, self.ROLES), [])
+        self.assertEqual(problems({"builder": 5, "approver": None, "default": 1}), [])
+        self.assertIn("must be an object", problems(45)[0])
+        self.assertIn("run_minutes.bilder isn't an agent role", problems({"bilder": 5})[0])
+        for bad in (0, -1, 1.5, True, "45"):
+            self.assertIn("run_minutes.builder must be a positive integer or null", problems({"builder": bad})[0])
+
+
 if __name__ == "__main__":
     unittest.main()
