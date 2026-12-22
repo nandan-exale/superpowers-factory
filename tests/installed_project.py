@@ -176,6 +176,7 @@ class InstalledProject:
         self.fakebin = tmp / "fakebin"
         self.toolbin = tmp / "toolbin"
         self.labels_file = tmp / "labels.json"
+        self.claude_config = tmp / "claude-config"
 
     def _build(self, commit, legacy=False):
         """The install, manifest and git calls a project costs; done once per process, then copied."""
@@ -206,6 +207,8 @@ class InstalledProject:
             path = self.toolbin / tool
             path.write_text(FAKE_TOOL.format(python=sys.executable))
             path.chmod(0o755)
+        _write(self.claude_config / "settings.json",
+               json.dumps({"enabledPlugins": {"superpowers@superpowers-marketplace": True}}))
         self.set_labels(LABELS)
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
@@ -259,6 +262,7 @@ class InstalledProject:
         """Environment for running a factory script: no inherited GIT_*, fake host tools, fake gh or none."""
         env = clean_env()
         env["FAKE_GH_LABELS"] = str(self.labels_file)
+        env["CLAUDE_CONFIG_DIR"] = str(self.claude_config)  # never the real user's plugins
         env.update(HEALTHY_LINUX)
         if gh:
             env["PATH"] = os.pathsep.join((str(self.fakebin), str(self.toolbin), os.environ.get("PATH", "")))

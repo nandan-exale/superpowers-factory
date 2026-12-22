@@ -171,7 +171,9 @@ with a `### Task N` heading, which is how the factory counts tasks.
   builder uses its test-driven-development, debugging and verification
   skills when they're there. Without it, plan with any tool
   ([Plans from other tools](#plans-from-other-tools)) or file plain issues;
-  the builder then works test-first by its own instructions.
+  the builder then works test-first by its own instructions. The builder
+  loads the skills only for planned jobs run by Claude Code on your machine;
+  `$FACTORY/bin/doctor` warns when it can't.
 - **GitHub**: a project with an `origin` on GitHub, and the
   GitHub CLI (`gh`) logged in with an account that can push
   and manage labels.

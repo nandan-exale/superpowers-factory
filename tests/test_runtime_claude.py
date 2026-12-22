@@ -1,10 +1,12 @@
 import json
+import os
 import shutil
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugin"
@@ -34,7 +36,7 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(claude.NPM_PACKAGE, "@anthropic-ai/claude-code")
 
 
-class BuildTest(unittest.TestCase):
+class BuildCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -51,6 +53,8 @@ class BuildTest(unittest.TestCase):
                 "effort": "high", "system_path": self.runs / "s.system.md", "settings_dir": self.runs,
                 "stem": "s", "resume": None, "session_id": "11111111-1111-4111-8111-111111111111", **extra}
 
+
+class BuildTest(BuildCase):
     def test_reviewer_argv_env_and_settings(self):
         argv, env = claude.build(self.run_for("reviewer-code"))
         self.assertEqual(argv[:2], ["claude", "-p"])
@@ -144,6 +148,66 @@ class BuildTest(unittest.TestCase):
                      "reviewer-code", "reviewer-security", "reviewer-ux", "reviewer-ui"):
             self.assertTrue(claude.tools(role), role)
         self.assertEqual(claude.tools("intake"), "Read,Grep,Glob,Write")
+
+
+class SuperpowersTest(BuildCase):
+    """Regression: --setting-sources drops the user's plugins, so every builder of jobs 014-038 ran
+    without the Superpowers skills builder.md tells it to use for a planned job."""
+
+    ID = "superpowers@superpowers-marketplace"
+
+    def setUp(self):
+        super().setUp()
+        self.config = self.repo / "claude-config"
+        self.enable(self.config / "settings.json", {self.ID: True, "other@market": True})
+        patch = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def enable(self, path, plugins):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"enabledPlugins": plugins}))
+
+    def written(self, role="builder", planned=True):
+        if planned:
+            (self.repo / "plan.md").write_text("# Plan\n")
+        claude.build(self.run_for(role))
+        return json.loads((self.runs / "s.settings.json").read_text())
+
+    def test_a_planned_jobs_builder_gets_superpowers_and_no_other_user_plugin(self):
+        self.assertEqual(self.written()["enabledPlugins"], {self.ID: True})
+
+    def test_a_resumed_builder_keeps_superpowers(self):
+        (self.repo / "plan.md").write_text("# Plan\n")
+        claude.build(self.run_for("builder", resume="abc"))
+        self.assertEqual(json.loads((self.runs / "s.settings.json").read_text())["enabledPlugins"], {self.ID: True})
+
+    def test_unplanned_builders_and_other_roles_do_not_get_it(self):
+        self.assertNotIn("enabledPlugins", self.written(planned=False))
+        for role in ("approver", "reviewer-code", "advisor"):
+            self.assertNotIn("enabledPlugins", self.written(role), role)
+
+    def test_runner_settings_plugins_are_kept(self):
+        (self.repo / "factory" / "runner-settings.json").write_text(json.dumps({"enabledPlugins": {"x@y": True}}))
+        self.assertEqual(self.written()["enabledPlugins"], {"x@y": True, self.ID: True})
+
+    def test_a_project_that_turns_it_off_wins(self):
+        self.enable(self.repo / ".claude" / "settings.json", {self.ID: False})
+        self.assertNotIn("enabledPlugins", self.written())
+
+    def test_a_project_can_turn_it_on(self):
+        (self.config / "settings.json").unlink()
+        self.enable(self.repo / ".claude" / "settings.local.json", {"superpowers@official": True})
+        self.assertEqual(self.written()["enabledPlugins"], {"superpowers@official": True})
+
+    def test_a_missing_or_unreadable_settings_file_means_not_enabled(self):
+        for text in (None, "not json", "[]", '{"enabledPlugins": []}'):
+            with self.subTest(text=text):
+                path = self.config / "settings.json"
+                path.unlink(missing_ok=True)
+                if text is not None:
+                    path.write_text(text)
+                self.assertNotIn("enabledPlugins", self.written())
 
 
 class ParseTest(unittest.TestCase):
