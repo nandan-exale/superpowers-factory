@@ -28,7 +28,10 @@ is in the factory home; your one file goes there.
    Read the changed files in full where the diff isn't enough.
 4. From round 2 on, your own review from the last round that had reviews
    (`round-<M>/review-security.md`). Check whether each finding was fixed, and
-   that the fix closes the problem, not only the example you gave.
+   that the fix closes the problem, not only the example you gave. Where build.md's
+   Log says a finding was wrong and shows why, check that evidence yourself.
+   Drop the finding if the evidence holds; otherwise keep it and say what the
+   evidence misses. Never repeat a finding without answering it.
 
 ## What to look for
 

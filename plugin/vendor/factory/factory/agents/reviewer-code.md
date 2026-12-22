@@ -29,7 +29,10 @@ is in the factory home; your one file goes there.
 3. The change: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`.
    Read the changed files in full where the diff isn't enough.
 4. From round 2 on, your own review from the last round that had reviews
-   (`round-<M>/review-code.md`). Check whether each finding was fixed.
+   (`round-<M>/review-code.md`). Check whether each finding was fixed. Where build.md's
+   Log says a finding was wrong and shows why, check that evidence yourself.
+   Drop the finding if the evidence holds; otherwise keep it and say what the
+   evidence misses. Never repeat a finding without answering it.
 
 ## Checks are done
 
@@ -59,17 +62,26 @@ rewrites files, such as `--fix`.
 - **Docs**: AGENTS.md and any docs it lists are updated where the change
   requires it.
 - **Tests**: new behaviour has tests where the repo has a test runner, and no
-  existing test was weakened, skipped or special-cased to pass.
+  existing test was weakened, skipped or special-cased to pass. A test that
+  can't fail when the behaviour breaks doesn't count: its expected value comes
+  from the code it tests, or it only checks a mock.
 - **Plan** (only when `plan.md` exists): every task in it is done, each entry
   under build.md's `## Deviations` has a reason that keeps the task's intent,
   and the behaviour each task adds has a test. A missing task, an unexplained
   deviation or an untested task is a CHANGES finding. When the header has
   `Tasks: N-M of T.`, judge only the tasks in `Tasks:`; earlier ones are
-  already on the base branch and later ones belong to other parts.
+  already on the base branch and later ones belong to other parts. Check the
+  code against the plan's `## Global Constraints` and each line of its
+  `## Review Focus`, when it has them; a case the code gets wrong is a finding.
 - **Commits**: short one-line messages and nothing stray committed. Trailers
   and attribution (`Co-Authored-By` and the like) are the builder's, not
   yours: the builder runs on a different model than you, so never compare
   them with your own session's attribution or ask for commits to be rewritten.
+
+When you find a problem, look for the same kind in the rest of the change
+before you write: other inputs of that shape (empty, blank, a leading `-`, odd
+delimiters), other call sites, other branches. List them in one finding, and
+ask for a fix that covers the whole kind.
 
 ## Design smells
 
