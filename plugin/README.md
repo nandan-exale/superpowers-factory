@@ -492,6 +492,18 @@ Set any of them to `null` to turn that limit off. Your feedback on an escalated
 job gives it a fresh allowance. Costs are API-equivalent estimates from the
 agents' token usage (`prices_usd_per_mtok`).
 
+### Run limits
+
+```json
+"run_minutes": { "builder": 90, "default": 45 }
+```
+
+The longest one agent may run, in minutes. Name any agent role; `default`
+covers the rest. An agent past its limit is stopped, not retried, and the job
+comes to you with its work still in the worktree; `job feedback` sends it on.
+`null` turns a limit off. Keep limits below `runner.max_minutes`, or the
+scheduled runner stops the whole run first. This limits time, not money.
+
 ### PR comments
 
 ```json
