@@ -49,6 +49,13 @@ class GatePlanPathsTest(unittest.TestCase):
         hits = self.gate.protected_changes(str(self.wt), self.gate.protected_patterns({"plan_paths": [SPEC, PLAN]}))
         self.assertEqual(hits, [f"M {PLAN}"])
 
+    def test_editing_a_design_document_is_a_protected_change_and_adding_a_file_is_not(self):
+        folder = "docs/superpowers"
+        self.commit(SPEC, "# rewritten\n")
+        self.commit(f"{folder}/new.md", "new\n")
+        hits = self.gate.protected_changes(str(self.wt), self.gate.protected_patterns({"plan_paths": [f"{folder}/*"]}))
+        self.assertEqual(hits, [f"M {SPEC}"])
+
     def test_editing_the_plan_is_fine_for_an_unplanned_job(self):
         self.commit(PLAN, "# rewritten\n")
         self.assertEqual(self.gate.protected_changes(str(self.wt), self.gate.protected_patterns({})), [])

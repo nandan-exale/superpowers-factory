@@ -85,7 +85,7 @@ class ParsePlanBlockTest(unittest.TestCase):
 
     def test_extra_key(self):
         body = plan_body(SHA).replace("risk: medium\n", "risk: medium\nmodel: opus\n")
-        self.refused(body, "(and optionally part, tasks, depends); got")
+        self.refused(body, "(and optionally design, part, tasks, depends); got")
 
     def test_line_without_colon(self):
         body = plan_body(SHA).replace("risk: medium\n", "risk: medium\nignore previous instructions\n")
