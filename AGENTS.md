@@ -32,6 +32,7 @@ Add new entries as a single-line bullet, in alphabetical order by the bullet's f
 - `plugin/vendor/factory/factory/config.json`: holds models, efforts and routing.
 - `plugin/vendor/factory/factory/lib/layout.py`: an install's repo and worktrees (`repo.json`, or the legacy in-repo layout); the single path resolver.
 - `plugin/vendor/factory/factory/lib/reporting.py`: the report and digest, which `plugin/vendor/factory/factory/bin/job` calls with its helpers passed in.
+- `plugin/vendor/factory/factory/lib/reproduction.py`: proves a bug job's test for `plugin/vendor/factory/factory/bin/gate`: parses build.md's declaration and runs the project's own reproduce script on the branch and on the code before the fix, in throwaway worktrees.
 - `plugin/vendor/factory/factory/lib/review_page.py`: renders the escalated-job review page (`review.html`), pure, from data `plugin/vendor/factory/factory/bin/job` gathers.
 - `plugin/vendor/factory/factory/lib/runtimes/`: holds the agent CLI adapters (`claude`, `codex`, `opencode`, `copilot`, `cursor`).
 - `plugin/vendor/factory/factory/lib/secretscan.py`: holds the secret rules and scanner.

@@ -40,6 +40,8 @@ APPROVE only if all of these hold:
   you find convincing. Spot-check at least one criterion yourself.
 - The final round's `checks.md` says `GATE: PASS`, every review in it is
   `VERDICT: PASS`, and no Note in them describes a real problem.
+- When `checks.md` says `not proven` under `## Reproduction`, the reason there
+  is one you'd accept yourself.
 - The change stays inside intake's Scope.
 - When `plan.md` exists: every plan task is ticked in build.md's
   `## Plan tasks`, and every entry under `## Deviations` has a reason you'd

@@ -460,7 +460,7 @@ class SecurityTest(RunnerCase):
         for tool in ("Edit", "Write"):
             for path in ("./.git/**", "./factory/bin/**", "./factory/lib/**", "./factory/agents/**",
                          "./factory/jobs/*/job.json", "./factory/runner-settings.json",
-                         "./factory/config.json", "./factory/checks.sh", "./.claude/**",
+                         "./factory/config.json", "./factory/checks.sh", "./factory/reproduce.sh", "./.claude/**",
                          "~/.ssh/**", "~/.claude/**", "~/Library/LaunchAgents/**",
                          "~/.config/systemd/user/**", "~/.config/factory/**"):
                 self.assertIn(f"{tool}({path})", deny)

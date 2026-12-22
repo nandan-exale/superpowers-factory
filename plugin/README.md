@@ -108,7 +108,7 @@ agents.
    | intake | `intake` agent | Decides whether the issue is worth building and how risky it is, and marks whether it reports a bug. If the work would add a dependency or change a `risky_paths` or `protected_paths` file, and the issue's `## Pre-approved by the author` list doesn't cover it, intake asks one numbered question per trigger before any build. Planned issues skip this; their plan is used as written. |
    | spec | `spec-writer` agent | Turns the issue into testable acceptance criteria; bug specs include how to reproduce the bug (skipped for planned issues). |
    | build | `builder` agent | Implements the work in its own git worktree, test-first, and opens a draft PR. For a bug, the first commit is a test that reproduces it. |
-   | gate | `$FACTORY/bin/gate` | Runs your `$FACTORY/checks.sh` (tests, lint, build). Code, not a model, decides pass or fail. |
+   | gate | `$FACTORY/bin/gate` | Runs your `$FACTORY/checks.sh` (tests, lint, build). For a bug, with a `$FACTORY/reproduce.sh`, it also runs the new test on the code before the fix, where it must fail. Code, not a model, decides pass or fail. |
    | review | reviewer agents | A code reviewer always; UX, UI and security reviewers when the change touches those areas. |
    | approve | `approver` agent | Merges what it would merge itself, or escalates the PR to you. |
 
@@ -392,7 +392,7 @@ strip from `$FACTORY/jobs/report.json`.
 When the plugin is newer than a project's factory, Claude offers
 `/factory-update` at the start of a session. It copies files you haven't
 changed in the factory home, adds new config keys while keeping your values,
-never touches `$FACTORY/checks.sh`, and asks you about any file both you and
+never touches `$FACTORY/checks.sh` or `$FACTORY/reproduce.sh`, and asks you about any file both you and
 the plugin changed.
 
 ### Moving an older install
@@ -552,6 +552,7 @@ Keychain item holding its token. See below.
 | File | What it is |
 |---|---|
 | `$FACTORY/checks.sh` | Your project's checks. Must exit non-zero on any failure. |
+| `$FACTORY/reproduce.sh` | Optional. Runs the test files it is given, in a fresh checkout. With it, the gate proves that a bug's test fails before the fix; without it, that check is skipped. |
 | `$FACTORY/runner-settings.json` | Sandbox and permission rules for every agent the factory starts. Add your package registries to `sandbox.network.allowedDomains`. |
 | `$FACTORY/agents/reviewer-*.md` | Reviewer checklists, tailored at install. |
 | `AGENTS.md` | Setup and validation commands every agent reads. |

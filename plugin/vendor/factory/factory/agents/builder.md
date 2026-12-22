@@ -141,6 +141,25 @@ job fixes a bug, and you reproduce it before you fix it.
 - When the repo has no runnable test for that area, say so under
   `## Reproduction` and don't invent a test harness.
 
+Start that section with the lines the gate reads. It runs your test on the
+branch and again on the code before the fix, and fails the round unless the
+test passes on the first and fails on the second with the text you give:
+
+- `Test:` a test file to run, one line per file.
+- `Support:` a file the test needs that the code before the fix doesn't have,
+  such as a fixture, one line per file. Leave it out when there is none, and
+  never list the fix.
+- `Fails with:` one line of literal text from the failure before the fix that
+  shows the bug itself, such as the assertion message. Not text any failure
+  prints, such as `FAILED`.
+- `No test: <reason>` alone, instead of all three, when the area has no
+  runnable test.
+
+Write the paths bare, relative to the repo root. Each must be a file you
+committed on this branch, not a symlink. Give a test for a hang its own short
+timeout, so it fails with text. Update the lines in every round that changes
+the test.
+
 ## Test
 
 While you work, run only the tests that cover what you changed: the test files
@@ -225,9 +244,13 @@ The files changed and what each change does.
 2. [x] ...
 
 ## Reproduction
-Jobs whose spec.md has `## Reproduction` and no plan.md only: the reproduction
-test, the command you ran and its failing result before the fix. When the repo
-has no runnable test for that area, say so here.
+Test: <path of the test file>
+Support: <path of a file it needs, if any>
+Fails with: <text from the failure before the fix>
+
+Jobs whose spec.md has `## Reproduction` and no plan.md only: the lines above
+(or `No test: <reason>` alone), then the command you ran and its failing
+result before the fix.
 
 ## Plan tasks
 Planned jobs only: every task in plan.md, ticked when its commit is in.

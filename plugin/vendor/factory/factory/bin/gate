@@ -13,6 +13,11 @@ branch modifies or deletes a file matching config.json `protected_paths`
 (fnmatch patterns, where `*` also matches `/`). Adding new files is fine.
 For a planned job it also fails when the branch modifies the spec or plan the
 job was planned from (`plan_paths` in job.json).
+
+For a bug job, `gate <job-id>` also proves the reproduction test named in
+build.md, once everything else passed: factory/reproduce.sh must pass on the
+branch and fail on the code before the fix (lib/reproduction.py). Without that
+script, and for planned jobs, nothing is proven.
 """
 
 import fnmatch
@@ -29,11 +34,13 @@ sys.path.insert(0, str(FACTORY / "lib"))
 sys.dont_write_bytecode = True  # __pycache__ in factory/lib would make the checkout dirty
 
 import layout  # noqa: E402
+import reproduction  # noqa: E402
 import runtimes  # noqa: E402
 
 REPO = layout.repo_of(HOME)
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 CHECKS = FACTORY / "checks.sh"
+REPRODUCE = FACTORY / "reproduce.sh"
 TAIL = 80
 # Checks run project code, so they never see any agent CLI's credentials.
 SECRET_ENV = runtimes.credential_vars(CONFIG)
@@ -99,11 +106,31 @@ def secret_scan(job_id):
     return hits
 
 
+def project_env():
+    """The environment for the project's scripts, checks.sh and reproduce.sh."""
+    return {k: v for k, v in os.environ.items() if k not in SECRET_ENV and k not in HOOK_ONLY_ENV}
+
+
 def run_checks(worktree):
     start = time.monotonic()
-    env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV and k not in HOOK_ONLY_ENV}
-    res = subprocess.run(["bash", str(CHECKS)], cwd=worktree, capture_output=True, text=True, env=env)
+    res = subprocess.run(["bash", str(CHECKS)], cwd=worktree, capture_output=True, text=True, env=project_env())
     return res.returncode, res.stdout + res.stderr, int(time.monotonic() - start)
+
+
+def needs_reproduction(job, merge):
+    """A bug job's test is proven in every round, but not again at the merge: the base may hold the fix by then."""
+    is_bug = (job.get("intake") or {}).get("kind") == "bug"
+    return is_bug and not job.get("planned") and not merge and REPRODUCE.is_file()
+
+
+def reproduce(job, commit):
+    build = FACTORY / "jobs" / job["id"] / "build.md"
+    try:
+        return reproduction.prove(job["worktree"], commit, f"origin/{CONFIG['base_branch']}",
+                                  build.read_text() if build.exists() else "",
+                                  layout.worktrees_of(HOME) / job["id"], REPRODUCE, project_env())
+    except reproduction.GitError as exc:
+        die(f"the reproduction check couldn't run: {exc}")
 
 
 def gate(job_id, merge):
@@ -117,7 +144,16 @@ def gate(job_id, merge):
     risky = risky_changes(worktree, CONFIG.get("risky_paths", []))
     secrets = secret_scan(job_id)
     code, log, seconds = run_checks(worktree)
-    verdict = "PASS" if code == 0 and not protected and not secrets else "FAIL"
+    passed = code == 0 and not protected and not secrets
+    proof, proof_md = None, ""
+    if needs_reproduction(job, merge):
+        proof_md = "Not run: the gate had already failed."
+        if passed:
+            proof = reproduce(job, commit)
+            passed = proof.passed
+            proof_md = reproduction.section_md(proof)
+            (round_dir / "reproduction.log").write_text(reproduction.log_text(proof))
+    verdict = "PASS" if passed else "FAIL"
     name = "merge-checks" if merge else "checks"
     (round_dir / f"{name}.log").write_text(log)
     tail = "\n".join(log.rstrip().splitlines()[-TAIL:])
@@ -126,6 +162,7 @@ def gate(job_id, merge):
         f"Protected paths: {'changed: ' + ', '.join(protected) if protected else 'none changed'}",
         f"Risky changes: {', '.join(risky) if risky else 'none'}",
         f"Secrets: {len(secrets)} found" if secrets else "Secrets: none found",
+        *([f"Reproduction: {proof_md.splitlines()[0]}"] if proof_md else []),
         f"Commit {commit[:7]}" + (", synced with the latest main before merging" if merge else ""),
     ]
     (round_dir / f"{name}.md").write_text(
@@ -137,10 +174,12 @@ def gate(job_id, merge):
         + ("\n".join(f"- {r}" for r in risky) if risky else "None.")
         + "\n\n## Secrets\n"
         + ("\n".join(f"- {s}" for s in secrets) if secrets else "None found.")
+        + (f"\n\n## Reproduction\n{proof_md}" if proof_md else "")
         + f"\n\n## checks.sh\nExit {code} in {seconds}s. Last {TAIL} lines of {name}.log:\n\n```\n{tail}\n```\n"
     )
     print(f"GATE: {verdict} ({job_id} round {job['round']}, checks.sh exit {code} in {seconds}s"
-          + (f", protected paths changed: {', '.join(protected)}" if protected else "") + ")")
+          + (f", protected paths changed: {', '.join(protected)}" if protected else "")
+          + (f", reproduction: {proof.verdict}" if proof else "") + ")")
     sys.exit(0 if verdict == "PASS" else 1)
 
 

@@ -590,6 +590,13 @@ def check_checks():
     return [fail(f"factory/checks.sh exited {res.returncode}; last lines:")] + [fail(line) for line in tail]
 
 
+def check_reproduce():
+    if (FACTORY / "reproduce.sh").is_file():
+        return []
+    return [warn("no factory/reproduce.sh, so the gate doesn't prove that a bug's test fails before the fix; "
+                 "INSTALL.md in the plugin's vendor/factory says how to write one")]
+
+
 def check_legacy_copy():
     if IS_HOME and (REPO / "factory" / "bin" / "job").exists():
         return [warn("an old factory/ is still in the repo; run /factory-update to finish the move")]
@@ -647,6 +654,7 @@ CHECKS = [
     ("agents-md", check_agents_md),
     ("labels", check_labels),
     ("paused", check_paused),
+    ("reproduce", check_reproduce),
     ("legacy-copy", check_legacy_copy),
     ("ci-drift", check_ci_drift),
     ("runner-pin", check_runner_pin),

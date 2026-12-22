@@ -66,6 +66,7 @@ factory/lib/layout.py
 factory/lib/secretscan.py
 factory/lib/reporting.py
 factory/lib/review_page.py
+factory/lib/reproduction.py
 factory/lib/session_learnings.py
 factory/lib/state_hash.py
 factory/dashboard.html
@@ -100,6 +101,24 @@ changed: the Stop hook (and only the Stop hook, never the gate) sets
 paths one per line. An empty or unset `FACTORY_CHANGED_PATHS` means "run
 everything" (a deletion, an odd path or an earlier failure empties it). A
 `checks.sh` that ignores both variables behaves exactly as before.
+
+**`<factory home>/factory/reproduce.sh`.** Write it when the project has a test
+runner that accepts file paths; otherwise skip it and say so. For a bug, the
+gate calls it with the paths of the builder's test files, once on the branch
+and once on the code before the fix, and fails the round unless the test
+passes on the first and fails on the second. Each run is a fresh checkout and
+its working directory, so the script installs what the checkout needs, then
+runs only the files in `"$@"`. It must be non-interactive, exit non-zero when
+a test fails, and finish in 10 minutes. For Python's `unittest`:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+python3 -m unittest "$@"
+```
+
+A Node project would run `npm ci --prefer-offline` first, then its runner,
+such as `npx vitest run "$@"`. `/factory-update` never touches this file.
 
 **`<factory home>/factory/config.json`.**
 
@@ -178,12 +197,14 @@ gh label create factory:rejected --color BFD4F2 --description "The factory rejec
 1. In the project root, on the current branch, `bash "$FACTORY_HOME/factory/checks.sh"` exits 0.
    If it fails there, the factory can never pass a job: fix the
    script (not the project) or tell the user what's broken.
-2. `"$FACTORY_HOME/factory/bin/job" queue` runs without an error.
-3. Each file in `$FACTORY_HOME/factory/agents/` has only these frontmatter
+2. If you wrote `reproduce.sh`: `bash "$FACTORY_HOME/factory/reproduce.sh" <one existing test file>`
+   in the project root exits 0.
+3. `"$FACTORY_HOME/factory/bin/job" queue` runs without an error.
+4. Each file in `$FACTORY_HOME/factory/agents/` has only these frontmatter
    keys: `name`, `description` and `access` (`read` or `write`). No agent sets
    `model`: `factory/config.json` does, at spawn time.
-4. `python3 -m json.tool "$FACTORY_HOME/factory/config.json"` succeeds.
-5. `git status --porcelain --untracked-files=all` in the project lists only
+5. `python3 -m json.tool "$FACTORY_HOME/factory/config.json"` succeeds.
+6. `git status --porcelain --untracked-files=all` in the project lists only
    the AGENTS.md section (and `CLAUDE.md`, CI workflow) you added, nothing
    from the factory home.
 

@@ -1653,6 +1653,11 @@ def evidence_md(job, full=False, closes=True):
         lines = (round_dir(job) / "checks.md").read_text().splitlines()
         tail = clip(defuse("\n".join(lines[-EVIDENCE_TAIL:])))
         checks = "\n".join([defuse(lines[0]) if lines else "", "", fenced(tail)])
+    reproduction = []
+    if (job.get("intake") or {}).get("kind") == "bug" and checks != "not run":
+        # Only the gate writes this section, and only when the install can prove a bug's test.
+        proof = section(round_dir(job) / "checks.md", "Reproduction")
+        reproduction = ["", "### Reproduction", clip(defuse(proof.splitlines()[0]))] if proof else []
     planned = (f"{build_section('Plan tasks')}\n\nDeviations:\n{build_section('Deviations')}"
                if job.get("planned") else "not a planned job")
     reviews = "\n".join(f"- {r} — {v}" for r, v in sorted((job.get("reviews") or {}).items()))
@@ -1663,6 +1668,7 @@ def evidence_md(job, full=False, closes=True):
     sections = [
         "", "### Files changed", files or "none",
         "", "### Checks", checks,
+        *reproduction,
         "", "### Acceptance criteria", build_section("Acceptance criteria"),
         "", "### Plan tasks and deviations", planned,
         "", "### Reviews", reviews or "none",

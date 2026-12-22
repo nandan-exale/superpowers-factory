@@ -588,6 +588,11 @@ class DoctorHomeTest(unittest.TestCase):
         self.assertIn("WARN", out)
         self.assertIn("factory-checks.yml doesn't run: python3 -m unittest", out)
 
+    def test_a_missing_reproduce_script_is_a_warning(self):
+        self.assertIn("WARN reproduce: no factory/reproduce.sh, so the gate doesn't prove", self.doctor().stdout)
+        (self.home / "factory/reproduce.sh").write_text("exit 0\n")
+        self.assertIn("PASS reproduce", self.doctor().stdout)
+
     def test_legacy_copy_left_in_the_repo_is_a_warning(self):
         (self.p.root / "factory/bin").mkdir(parents=True)
         (self.p.root / "factory/bin/job").write_text("")

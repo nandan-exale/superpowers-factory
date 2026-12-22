@@ -75,7 +75,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/lib/orchestrator/jobcli.py factory/lib/orchestrator/prompts.py \
     factory/lib/orchestrator/readonly.py factory/lib/orchestrator/pipeline.py \
     factory/lib/orchestrator/loop.py factory/lib/secretscan.py factory/lib/reporting.py \
-    factory/lib/review_page.py \
+    factory/lib/review_page.py factory/lib/reproduction.py \
     factory/lib/session_learnings.py factory/lib/layout.py factory/lib/state_hash.py \
     factory/bin/orchestrate \
     factory/config.json factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route \
@@ -94,8 +94,8 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
   home and isn't committed), so `/factory-update` can tell your adaptations
   from upstream changes later.
 
-- **Every later step that edits `factory/config.json`, `factory/checks.sh` or
-  `factory/runner-settings.json`:** edit `"$FACTORY_HOME/factory/<file>"`.
+- **Every later step that edits `factory/config.json`, `factory/checks.sh`,
+  `factory/reproduce.sh` or `factory/runner-settings.json`:** edit `"$FACTORY_HOME/factory/<file>"`.
 
 - **Step 2 (Adapt), labels:** also create the planned, learning, digest,
   revert, risk-ok and rejected labels:
@@ -242,7 +242,9 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
   It must exit 0. It checks the config, agent frontmatter (the builder's
   `tools` includes `Skill`, which is expected), files and permissions,
   the plugin's Stop hook, `CLAUDE.md`, the labels and
-  `checks.sh`. Report any `WARN` lines to your human partner.
+  `checks.sh`. Report any `WARN` lines to your human partner. If you wrote
+  `reproduce.sh`, also run it on one existing test file, as upstream's list
+  says.
 - **Step 4 (Hand over):** don't commit. Show `git status`: only `AGENTS.md`,
   `CLAUDE.md` and the CI workflow should appear. Show the diff, suggest the message
   `chore: install software factory`, and let them commit and push. Print the
