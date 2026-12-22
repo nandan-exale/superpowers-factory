@@ -67,6 +67,12 @@ rewrites files, such as `--fix`.
   from the code it tests, or it only checks a mock. When the change relies on
   it and a fake of an outside tool behaves in a way nothing shows the real one
   does (no recording, docs or run), ask for that evidence in a finding.
+- **Reproduction** (only when `checks.md` has a `## Reproduction` section): the
+  gate already ran the test before and after the fix, so don't run it again.
+  Judge what it can't. `Fails with:` in build.md must describe the bug the
+  issue reports, not text any failure prints, such as `FAILED`, and a
+  `No test:` reason must be true. Either problem is a CHANGES finding tagged
+  `missing-test`.
 - **Plan** (only when `plan.md` exists): every task in it is done, each entry
   under build.md's `## Deviations` has a reason that keeps the task's intent,
   and the behaviour each task adds has a test. A missing task, an unexplained
