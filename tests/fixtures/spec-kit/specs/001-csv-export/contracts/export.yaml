@@ -1,0 +1,3 @@
+paths:
+  /reports/{id}/export:
+    get: {}

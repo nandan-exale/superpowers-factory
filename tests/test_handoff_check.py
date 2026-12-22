@@ -11,11 +11,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from factory_project import PLAN_PATH, SPEC_PATH, FactoryProject, git  # noqa: E402
+from spec_kit import FEATURE, SPEC, TASKS, add_feature  # noqa: E402
 
 CHECK = Path(__file__).resolve().parents[1] / "plugin" / "tools" / "factory-handoff-check"
 REAL_GIT = shutil.which("git")
 CHECKS = ("factory-installed", "gh-auth", "labels", "paths", "committed", "clean", "on-origin-base",
-          "no-open-handoff")
+          "no-open-handoff", "task-list", "work-left", "factory-version")
 
 # Answers by env var: FAKE_AUTH_EXIT, FAKE_LABELS (newline-separated), FAKE_ISSUES (JSON).
 # Like the real `gh api`, it returns only the first page of 30 unless --paginate is given.
@@ -252,6 +253,75 @@ class HandoffCheckTest(unittest.TestCase):
         config["handoff"]["max_tasks_per_part"] = 3
         config_path.write_text(json.dumps(config))
         self.assertEqual(self.run_check()[2]["max_tasks_per_part"], "3")
+
+    def spec_kit(self, plan=TASKS, change=None):
+        """run_check on the sample Spec Kit feature, after `change(folder)` is committed."""
+        add_feature(self.repo)
+        if change:
+            change(self.repo / FEATURE)
+            self.commit_all()
+        return self.run_check(SPEC, plan)
+
+    def test_a_spec_kit_feature(self):
+        res, lines, facts = self.spec_kit()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((facts["tasks"], facts["ticked"], facts["max_tasks_per_part"], facts["design"]),
+                         ("5", "1", "20", FEATURE))
+        self.assertEqual([line for line in lines if line.startswith("phase:")],
+                         ["phase: T001-T002 Phase 1: Setup",
+                          "phase: T003-T004 Phase 2: User Story 1 - Export a report (Priority: P1)",
+                          "phase: T005-T005 Phase 3: User Story 2 - Choose columns (Priority: P2)"])
+        self.assertIn(f"unchecked: 1 {FEATURE}/checklists/requirements.md", lines)
+        self.assertNotIn("unsplittable", facts)
+
+    def test_spec_kits_plan_md_is_not_the_plan(self):
+        res, lines, _ = self.spec_kit(plan=f"{FEATURE}/plan.md")
+        self.assert_fails(res, lines, "task-list", others_pass=True)
+        self.assertIn(f"{TASKS} has 5; pass {TASKS} as the plan", res.stdout)
+
+    def test_nothing_left_to_build(self):
+        def tick(folder):
+            path = folder / "tasks.md"
+            path.write_text(path.read_text().replace("- [ ] T", "- [x] T"))
+        res, lines, _ = self.spec_kit(change=tick)
+        self.assert_fails(res, lines, "work-left", others_pass=True)
+
+    def test_an_older_installed_factory(self):
+        (self.project.factory / "lib/plan_tasks.py").unlink()
+        self.assertEqual(self.run_check()[0].returncode, 0)
+        res, lines, _ = self.spec_kit()
+        self.assert_fails(res, lines, "factory-version", others_pass=True)
+        self.assertIn("/factory-update", res.stdout)
+
+    def test_an_edited_design_document_is_not_clean(self):
+        add_feature(self.repo)
+        (self.repo / FEATURE / "data-model.md").write_text("changed\n")
+        res, lines, _ = self.run_check(SPEC, TASKS)
+        self.assert_fails(res, lines, "clean", others_pass=True)
+
+    def test_a_folder_too_big_for_design_is_left_out(self):
+        def fill(folder):
+            for n in range(50):
+                (folder / f"{n}.md").write_text("x\n")
+        res, _, facts = self.spec_kit(change=fill)
+        self.assertEqual(res.returncode, 0, res.stdout)
+        self.assertNotIn("design", facts)
+        self.assertIn("no-design: ", res.stdout)
+        self.assertIn("over the limit of 50", res.stdout)
+
+    def test_a_long_plan_that_cannot_be_split_says_why(self):
+        def grow(folder):
+            tasks = "".join(f"- [ ] T{n:03d} step\n" for n in [*range(1, 25), 3])
+            (folder / "tasks.md").write_text(f"# Tasks\n\n## Phase 1: All\n\n{tasks}")
+        _, _, facts = self.spec_kit(change=grow)
+        self.assertEqual(facts["unsplittable"], "T003 comes after T024; task numbers must increase")
+
+    def test_the_checklist_cap_comes_from_config(self):
+        config_path = self.project.factory / "config.json"
+        config = json.loads(config_path.read_text())
+        config["handoff"]["max_checklist_tasks_per_part"] = 3
+        config_path.write_text(json.dumps(config))
+        self.assertEqual(self.spec_kit()[2]["max_tasks_per_part"], "3")
 
     def test_risky_lines_are_listed(self):
         plan = "# Plan\n\n### Task 1: Ship\n\ngit push origin main\nrun the tests\ngit checkout $BASE\n"

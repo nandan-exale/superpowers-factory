@@ -77,6 +77,7 @@ Read `$VENDOR/INSTALL.md` and follow it, with these changes:
     factory/lib/orchestrator/loop.py factory/lib/secretscan.py factory/lib/reporting.py \
     factory/lib/review_page.py factory/lib/reproduction.py \
     factory/lib/session_learnings.py factory/lib/layout.py factory/lib/state_hash.py \
+    factory/lib/plan_tasks.py \
     factory/bin/orchestrate \
     factory/config.json factory/checks.sh factory/bin/job factory/bin/gate factory/bin/route \
     factory/bin/stop-hook factory/bin/doctor factory/bin/runner factory/runner-settings.json \

@@ -282,6 +282,14 @@ class DoctorTest(DoctorCase):
             self.edit("factory/config.json", change)
             self.assertFails("config", "handoff.max_tasks_per_part must be a positive integer")
 
+    def test_the_checklist_cap_is_checked_but_optional(self):
+        def set_handoff(value):
+            self.edit("factory/config.json", lambda text: json.dumps({**json.loads(text), "handoff": value}))
+        set_handoff({"max_tasks_per_part": 8, "max_checklist_tasks_per_part": 0})
+        self.assertFails("config", "handoff.max_checklist_tasks_per_part must be a positive integer")
+        set_handoff({"max_tasks_per_part": 8})
+        self.assertIn("PASS config", self.doctor("--fast").stdout)
+
     def test_config_without_handoff_passes(self):
         def change(text):
             cfg = json.loads(text)

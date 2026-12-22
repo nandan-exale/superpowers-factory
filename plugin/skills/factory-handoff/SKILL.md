@@ -18,7 +18,8 @@ Use the spec and plan from this conversation. If there are none, take the
 newest file in `docs/superpowers/specs/` and in `docs/superpowers/plans/`,
 or ask your human partner where their planning tool saved them. Any `.md`
 file in the repo works, outside `factory/`; a tool that
-puts spec and plan in one file can pass the same path twice. Show both
+puts spec and plan in one file can pass the same path twice. For a Spec Kit
+feature, the plan is `tasks.md`, not `plan.md`. Show both
 paths and ask your human partner to confirm before going on.
 
 ## 2. Check, and stop with the reason if anything fails
@@ -34,6 +35,16 @@ PLUGIN="<skill base>/../.."
 It is read-only. It prints one `PASS`, `FAIL` or `SKIP` line per check, then
 `sha:`, `base:`, `branch:`, `tasks:`, `max_tasks_per_part:` and `risky:`
 lines, and exits 0 only when every check passed.
+
+It may also print:
+
+- `design:` the folder the spec and plan share with other documents. Show it
+  and ask whether the job should get the whole folder. On yes, it goes in the
+  issue's block. `no-design:` says why a folder can't be used.
+- `unchecked:` open items in a feature's checklists, and `ticked:` tasks marked
+  done. Say so and ask whether to go on: nobody can answer questions during the
+  build, and the builder won't redo ticked tasks.
+- `phase:` and `unsplittable:` lines, for step 4.
 
 On any `FAIL` or `SKIP`, say which check failed and the fix its line gives,
 then stop.
@@ -78,12 +89,18 @@ information only; it doesn't stop the handoff.
 ## 4. Split a large plan into parts
 
 Take the plan's task count and the cap (`handoff.max_tasks_per_part` in
-the factory home's `factory/config.json`) from the `tasks:` and `max_tasks_per_part:` lines.
+the factory home's `factory/config.json`, or `handoff.max_checklist_tasks_per_part`
+for a plan with `phase:` lines) from the `tasks:` and `max_tasks_per_part:` lines.
 If the plan has more tasks than the cap, or your human partner asks
 for parts, propose a split: consecutive task ranges, each ending where the
 tests pass and the change can be reviewed on its own, none over the cap.
 Show each part's range and one line on what it delivers, and ask them to
 confirm or edit the split. Don't split a plan they want built as one PR.
+
+A plan with `phase:` lines splits only between phases: give each part one or
+more whole phases, and use their task numbers (T003 to T014 is `tasks: 3-14`).
+A single phase over the cap is a part of its own. On an `unsplittable:` line,
+say why and offer to file the plan as one job.
 
 Parts build one after another, never stacked: part `k` starts only after
 part `k-1`'s PR has merged, so expect one PR at a time.
@@ -113,7 +130,12 @@ gh issue create --title "<title>" --label factory --label factory:planned --body
 
 The block must be exactly as above: five `key: value` lines (three more for
 a part, below), paths relative to the repo root, the full 40-character sha.
-the factory home's `bin/job planned` refuses anything else.
+the factory home's `bin/job planned` refuses anything else. If your human
+partner confirmed a design folder, add one more line to every issue's block:
+
+```
+design: <folder>
+```
 
 For a split plan, file one issue per part, in order, and wait for each
 `gh issue create` to print its URL before filing the next. Every part gets
