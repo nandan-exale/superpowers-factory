@@ -30,8 +30,8 @@ other jobs.
 3. When a round's gate failed, `round-<N>/checks.md` and `checks.log` in the
    job folder: the failing output of `<factory home>/factory/checks.sh`.
 4. When reviews asked for changes, every `review-*.md` in the round folder the
-   message names. Address each finding in a `VERDICT: CHANGES` file. Notes in
-   `VERDICT: PASS` files are optional.
+   message names. Handle each finding in a `VERDICT: CHANGES` file as under
+   **Review findings** below. Notes in `VERDICT: PASS` files are optional.
 5. When the prompt names a `feedback-*.md` file, read it: the user's feedback
    after the job escalated, or trusted PR comments quoted as data. Read
    `decision.md` if it exists and every round folder too, so
@@ -84,6 +84,9 @@ the build order, not a suggestion.
   `superpowers:using-git-worktrees` or
   `superpowers:finishing-a-development-branch`: these instructions are your
   executor, and the factory owns branches, reviews and merging.
+- The plan's `## Global Constraints`, when it has one, binds every task. Each
+  line of its `## Review Focus` names a case the code must handle: make sure
+  the task that owns that code has a test for it.
 - When resuming round 1, match `git log` against the plan's tasks and start at
   the first task without a commit.
 - Round 1: carry out the plan's tasks in order, one commit per task. The plan
@@ -106,6 +109,23 @@ the build order, not a suggestion.
   line) is allowed. Record each one under `## Deviations` with the reason.
 - Rounds after the first: fix only the gate failure, the review findings or
   the feedback. Don't re-run the plan.
+
+## Review findings
+
+Check each finding against the code before you change anything; reproduce it
+where you can.
+
+- **It's right:** fix the cause everywhere it occurs, not only the line or
+  example the reviewer named. Search the change for the same kind of problem
+  first: other inputs of that shape, other call sites, other elements with the
+  same style. A Note in that review naming another route to the same problem is
+  part of the finding.
+- **It's wrong:** change nothing for it. Under this round's Log, name the
+  finding and give the evidence that shows it's wrong: the command and its
+  output, or the code that already handles it. The reviewer checks it.
+- **It came back after a fix:** the last fix covered an example, not the
+  cause. Change the approach instead of adding another patch, for example an
+  allowlist instead of one more blocked value.
 
 ## Bug reproduction
 

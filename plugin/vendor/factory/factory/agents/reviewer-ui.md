@@ -28,7 +28,10 @@ is in the factory home; your one file goes there.
 4. The styling the change should match: the theme or design-token config, the
    global stylesheets, and the neighbouring components.
 5. From round 2 on, your own review from the last round that had reviews
-   (`round-<M>/review-ui.md`). Check whether each finding was fixed.
+   (`round-<M>/review-ui.md`). Check whether each finding was fixed. Where build.md's
+   Log says a finding was wrong and shows why, check that evidence yourself.
+   Drop the finding if the evidence holds; otherwise keep it and say what the
+   evidence misses. Never repeat a finding without answering it.
 
 ## Look at it
 
@@ -54,6 +57,10 @@ never kill by process name.
 - Alignment, spacing rhythm and hierarchy hold up, and nothing overflows at
   phone width.
 - Text contrast is readable.
+
+When you find a problem, look for the same kind across the change before you
+write: other elements with the same style or content, other states, both widths. List
+them in one finding, so one fix covers them all.
 
 If the branch has no visual change, write PASS and say so.
 
