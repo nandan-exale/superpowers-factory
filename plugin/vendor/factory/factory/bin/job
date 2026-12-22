@@ -1061,9 +1061,14 @@ def read_design(plan):
 
 
 def write_design(plan, files, target):
-    """Copy the design documents into the job folder, byte for byte: contracts needn't be text."""
-    for f in files:
-        path = target / Path(f.path).relative_to(plan["design"])
+    """Copy the design documents into the job folder, byte for byte: contracts needn't be text.
+    Refuses, before writing anything, a document whose path would land outside `target`."""
+    root = target.resolve()
+    paths = [target / Path(f.path).relative_to(plan["design"]) for f in files]
+    escaped = [f.path for f, path in zip(files, paths) if not path.resolve().is_relative_to(root)]
+    if escaped:
+        raise Refused(f"design: {escaped[0]} would be copied outside the job's design/ folder")
+    for f, path in zip(files, paths):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(subprocess.run(["git", "cat-file", "blob", f.sha], cwd=REPO, capture_output=True,
                                         check=True).stdout)
@@ -2727,6 +2732,7 @@ def cmd_planned(job):
         plan_text = run(["git", "show", f"{plan['commit']}:{plan['plan']}"]).stdout
         design = read_design(plan)
         check_part(plan, plan_text, job["issue"], {j["issue"]: j for j in read_jobs()})
+        write_design(plan, design, d / "design")
     except Refused as e:
         escalate(job, f"The handoff block was refused: {e}\n\n"
                       "Fix the spec or plan in an interactive session, reject this job, "
@@ -2736,7 +2742,6 @@ def cmd_planned(job):
         return
     (d / "spec.md").write_text(run(["git", "show", f"{plan['commit']}:{plan['spec']}"]).stdout)
     (d / "plan.md").write_text(job_plan_text(plan, plan_text))
-    write_design(plan, design, d / "design")
     (d / "intake.md").write_text(planned_intake_md(job["issue"], plan))
     fixed = [plan["spec"], plan["plan"], *([f"{plan['design']}/*"] if "design" in plan else [])]
     job = {**sync(job), "planned": True, "plan_paths": fixed,
