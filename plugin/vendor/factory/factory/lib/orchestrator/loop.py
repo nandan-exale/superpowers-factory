@@ -18,23 +18,26 @@ REFILL_SECONDS = 60  # how often a running batch lets the queue look again for r
 LOG_TAIL = 40
 LIMIT_WAIT = timedelta(hours=1)  # when a usage limit names no reset time
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+STOP_SECONDS = 10  # between SIGTERM and SIGKILL for an agent past its time limit
 
 
 def utc(fmt=UTC_FORMAT):
     return datetime.now(timezone.utc).strftime(fmt)
 
 
-def kill_group(proc):
+def kill_group(proc, sig=signal.SIGKILL):
     try:
-        os.killpg(proc.pid, signal.SIGKILL)
+        os.killpg(proc.pid, sig)
     except (ProcessLookupError, PermissionError):
         pass  # the group already exited
 
 
 class Loop:
-    def __init__(self, cli, pipeline, runtime, say=print, poll=POLL_SECONDS, agent_env=None, concurrency=1):
+    def __init__(self, cli, pipeline, runtime, say=print, poll=POLL_SECONDS, agent_env=None, concurrency=1,
+                 limits=None):
         self.cli, self.pipe, self.rt, self.say, self.poll = cli, pipeline, runtime, say, poll
         self.concurrency = concurrency
+        self.limits = dict(limits or {})  # seconds per role, `default` for the rest; None or absent: no limit
         self.agent_env = dict(agent_env or {})  # credentials only agents get
         self.repo = cli.repo
         self.factory = cli.factory
@@ -64,7 +67,8 @@ class Loop:
                "prompt_path": runs / f"{stem}.prompt.md", "settings_dir": runs, "stem": stem, "resume": spawn.resume,
                "session_id": None if spawn.resume else str(uuid.uuid4())}
         argv, env = self.rt.build(run)
-        record = {"spawn": spawn, "stem": stem, "runs": runs, "started": utc(), "proc": None}
+        record = {"spawn": spawn, "stem": stem, "runs": runs, "started": utc(), "proc": None,
+                  "clock": time.monotonic(), "stopped": None}  # stopped: when its time limit ended it
         try:
             with (runs / f"{stem}.prompt.md").open() as stdin, (runs / f"{stem}.out").open("w") as out, \
                     (runs / f"{stem}.log").open("w") as err:
@@ -74,6 +78,34 @@ class Loop:
             batch["done"][i] = Done(spawn, False, None, f"could not start {argv[0]}: {exc}")
             return
         batch["runs"][i] = record
+
+    def limit_key(self, role):
+        return role if role in self.limits else "default"
+
+    def enforce_limit(self, record):
+        """SIGTERM a running agent that is past its time limit, and SIGKILL it if that doesn't end it."""
+        now, role = time.monotonic(), record["spawn"].role
+        if record["stopped"] is not None:
+            if now - record["stopped"] >= STOP_SECONDS:
+                kill_group(record["proc"])
+            return
+        limit = self.limits.get(self.limit_key(role))
+        if limit is not None and now - record["clock"] >= limit:
+            record["stopped"] = now
+            self.say(f"{record['spawn'].job_id}: {role} reached its time limit; stopping it")
+            kill_group(record["proc"], signal.SIGTERM)
+
+    def timeout_note(self, record, parsed):
+        key = self.limit_key(record["spawn"].role)
+        note = f"stopped after {self.limits[key] / 60:g} minutes (run_minutes.{key})."
+        if (parsed or {}).get("cost_usd") is None:
+            note += " This run's cost is unknown and isn't in the job's total."
+        return f"{note} {self.log_tail(record)}"
+
+    def log_tail(self, record):
+        log = record["runs"] / f"{record['stem']}.log"
+        tail = "\n".join(log.read_text(errors="replace").splitlines()[-LOG_TAIL:])
+        return f"Last lines of runs/{log.name}:\n\n```\n{tail}\n```"
 
     def finish(self, key, i, record, code):
         batch, spawn = self.batches[key], record["spawn"]
@@ -90,6 +122,10 @@ class Loop:
             batch["done"][i] = Done(spawn, False, parsed.get("session_id"), "usage limit")
             batch["limited"] = True
             return
+        if record["stopped"] is not None:
+            # No retry and no fresh start: either would spend the same again.
+            batch["done"][i] = Done(spawn, False, None, self.timeout_note(record, parsed))
+            return
         if problem and spawn.resume:
             fresh = replace(spawn, resume=None, prompt=spawn.fresh_prompt or spawn.prompt, fresh_prompt=None)
             self.say(f"{spawn.job_id}: {spawn.role} couldn't resume ({problem}); starting a fresh one")
@@ -102,10 +138,7 @@ class Loop:
                 self.say(f"{spawn.job_id}: {spawn.role} failed ({problem}); trying once more")
                 self.launch(key, i, spawn)
                 return
-            log = record["runs"] / f"{record['stem']}.log"
-            tail = "\n".join(log.read_text(errors="replace").splitlines()[-LOG_TAIL:])
-            batch["done"][i] = Done(spawn, False, None,
-                                    f"failed twice ({problem}). Last lines of runs/{log.name}:\n\n```\n{tail}\n```")
+            batch["done"][i] = Done(spawn, False, None, f"failed twice ({problem}). {self.log_tail(record)}")
             return
         batch["done"][i] = Done(spawn, True, parsed.get("session_id"))
         if spawn.role.startswith("reviewer-"):
@@ -141,7 +174,8 @@ class Loop:
                 "effort": spawn.effort, "session_id": p.get("session_id"), "started": record["started"],
                 "ended": utc(), "exit": code, "usage": p.get("usage"), "cost_usd": p.get("cost_usd"),
                 "cost_source": p.get("cost_source"), "cost_by_model": p.get("cost_by_model") or {},
-                "cost_cumulative": bool(p.get("cost_cumulative")), "log": f"runs/{record['stem']}.log"}
+                "cost_cumulative": bool(p.get("cost_cumulative")), "log": f"runs/{record['stem']}.log",
+                "timed_out": record["stopped"] is not None}
         out = self.cli.job("record-run", spawn.job_id, spawn.role, stdin=json.dumps(data))
         if not out.ok:
             self.say(f"{spawn.job_id}: record-run failed: {out.text}")
@@ -195,6 +229,7 @@ class Loop:
             for i, record in list(batch["runs"].items()):
                 code = record["proc"].poll()
                 if code is None:
+                    self.enforce_limit(record)
                     continue
                 kill_group(record["proc"])  # on purpose: stops dev servers the agent left behind
                 del batch["runs"][i]
