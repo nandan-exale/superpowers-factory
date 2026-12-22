@@ -4,6 +4,7 @@ import contextlib
 import io
 import os
 import unittest
+from unittest import mock
 
 from budget_case import BudgetCase
 from factory_project import PLAN_TEXT, git, plan_body
@@ -92,6 +93,17 @@ class PlannedChecklistTest(BudgetCase):
         os.symlink("/etc/hosts", self.repo / FEATURE / "hosts")
         self.sha = push(self.repo)
         self.assertRefused("hosts is a symlink", f"design: {FEATURE}\n")
+
+    def test_a_design_document_that_would_land_outside_design_is_refused(self):
+        real = self.job.plan_tasks.design_files
+
+        def with_escape(listing):
+            files = real(listing)
+            return [*files, files[0]._replace(path=f"{FEATURE}/../../escape.md")]
+
+        with mock.patch.object(self.job.plan_tasks, "design_files", with_escape):
+            self.assertRefused("escape.md would be copied outside the job's design/ folder", f"design: {FEATURE}\n")
+        self.assertFalse((self.d.parent / "escape.md").exists())
 
     def test_bad_design_paths_are_refused(self):
         for path in ("../x", "/etc", "specs/../x", ".", "specs/", "factory", "factory/jobs", ".worktrees", ""):
