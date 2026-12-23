@@ -3,6 +3,18 @@
 All notable changes to superpowers-factory. Newest first. `scripts/release`
 adds each new section.
 
+## [1.2.1] - 2026-12-23
+
+### Fixed
+
+- stop the dashboard flickering and lay it out around running jobs
+
+### Changed
+
+- chore: refresh known hashes
+- test: cover dropped dashboard requests
+- docs: describe the new dashboard layout
+
 ## [1.2.0] - 2026-12-22
 
 ### Added

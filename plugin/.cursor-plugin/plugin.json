@@ -2,7 +2,7 @@
   "name": "superpowers-factory",
   "displayName": "Superpowers Factory",
   "description": "Hand Superpowers-approved specs and plans to an unattended software factory that builds each plan as one PR",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": {
     "name": "Exale"
   },
