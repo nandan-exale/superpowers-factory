@@ -331,9 +331,10 @@ Each agent runs as its own `claude -p` process, started by
 log and cost.
 
 A live dashboard: `cd "$FACTORY" && python3 -m http.server`, then open
-<http://localhost:8000/dashboard.html>. On narrow screens the Needs human
-column comes first, and the Done column shows its six most recent jobs, with a
-button for the rest. Finished cards hide their round rows; the drawer keeps them.
+<http://localhost:8000/dashboard.html>. Jobs that need you come first, then
+running jobs with their stage and rounds, then the eight most recent finished
+jobs, with a button for the rest. Click a job to read its files. The page follows
+your system's light or dark theme.
 
 **Large plans.** When a plan has more tasks than
 `handoff.max_tasks_per_part` (8 by default), `/factory-handoff` proposes
